@@ -206,32 +206,6 @@ export function VatScannerCard({ scan }: { scan: Record<string, string | number>
   );
 }
 
-export function EmployeeScoreCard({ name, role, productivity, completed, overdue }: { name: string; role: string; productivity: number; completed: number; overdue: number }) {
-  return (
-    <Card>
-      <CardContent className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-sm font-bold text-white">{name.slice(0, 2).toUpperCase()}</div>
-            <div>
-              <p className="font-bold text-slate-950">{name}</p>
-              <p className="text-sm text-slate-500">{role}</p>
-            </div>
-          </div>
-          <Badge variant={productivity < 70 ? "danger" : "success"}>{percent(productivity)}</Badge>
-        </div>
-        <div className="h-2 rounded-full bg-slate-100">
-          <div className={cn("h-2 rounded-full", productivity < 70 ? "bg-red-500" : "bg-emerald-500")} style={{ width: `${productivity}%` }} />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <MiniMetric label="Completed" value={String(completed)} />
-          <MiniMetric label="Overdue" value={String(overdue)} />
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 export function RenewalCard({ client, type, due, value, status, margin }: { client: string; type: string; due: string; value: number; status: string; margin: number }) {
   return (
     <Card>

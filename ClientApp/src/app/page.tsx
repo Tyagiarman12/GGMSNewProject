@@ -32,7 +32,6 @@ import {
   ChatPreview,
   ClientHealthCard,
   CredentialVaultCard,
-  EmployeeScoreCard,
   KpiCard,
   ProjectProfitTable,
   RenewalCard,
@@ -54,16 +53,12 @@ import type {
   ProductItem,
   PurchaseRecord,
   InvoiceLine,
-  FinanceExpense,
-  FinanceVatEntry,
-  FinanceInvoice,
-  FinancePayment,
   WorkflowLead,
   WorkflowCustomer,
   WorkflowQuotation,
   WorkflowProject
 } from "../modules/shared/domain";
-import { money, percent } from "../lib/utils";
+import { money } from "../lib/utils";
 import { LoginPage } from "../modules/auth/login-page";
 import { ClientsPage } from "../modules/clients/clients-page";
 import { FinanceEntitiesPage } from "../modules/finance/finance-entities-page";
@@ -82,11 +77,12 @@ import { UomMasterPage } from "../modules/products/uom-master-page";
 import { PurchasesPage } from "../modules/purchases/purchases-page";
 import { PurchaseEnquiriesPage } from "../modules/purchases/purchase-enquiries-page";
 import { PurchaseOrdersPage } from "../modules/purchases/purchase-orders-page";
+import { PurchaseReportsPage } from "../modules/reports/purchase-reports-page";
+import { SalesReportsPage } from "../modules/reports/sales-reports-page";
 import { QuotationsPage } from "../modules/quotations/quotations-page";
 import { SuppliersPage } from "../modules/suppliers/suppliers-page";
 import { UsersPage } from "../modules/users/users-page";
 import {
-  DataTable,
   Field,
   FlowStep,
   Info,
@@ -123,10 +119,6 @@ const metricLabels: Record<string, string> = {
 };
 
 const moneyMetrics = new Set(["monthlyExpenses", "paymentsReceived", "receivables", "payables", "vatPayable", "netProfit"]);
-
-function roundMoney(value: number) {
-  return Math.round(value * 100) / 100;
-}
 
 function HomeInner() {
   const location = useLocation();
@@ -361,6 +353,8 @@ function AppView({
   if (activePage === "finance-entry-types") return <FinanceEntitiesPage activeCompany={activeCompany} initialTab="entry-types" />;
   if (activePage === "finance-cost-centres") return <FinanceEntitiesPage activeCompany={activeCompany} initialTab="cost-profit-centres" />;
   if (activePage === "finance-entries") return <FinanceEntitiesPage activeCompany={activeCompany} initialTab="journal-entries" />;
+  if (activePage === "sales-reports") return <SalesReportsPage activeCompany={activeCompany} />;
+  if (activePage === "purchase-reports") return <PurchaseReportsPage activeCompany={activeCompany} />;
 
   if (activePage === "control-tower") {
     return <ControlTowerPage activeCompany={activeCompany} setActivePage={setActivePage} />;
@@ -511,212 +505,6 @@ function ControlTowerPage({ activeCompany, setActivePage }: { activeCompany: Com
         <ActivityTimeline events={displayTimeline} />
       </div>
       <GgmsScopePanel activeCompany={activeCompany} />
-    </div>
-  );
-}
-
-function FinanceWorkflow({ activeCompany }: { activeCompany: Company }) {
-  const [expenseCategory, setExpenseCategory] = useState("Cable and connectors");
-  const [expenseProject, setExpenseProject] = useState("CCTV AMC Support");
-  const [expenseNet, setExpenseNet] = useState("180");
-  const [invoiceCustomer, setInvoiceCustomer] = useState("Barka Poultry");
-  const [invoiceProject, setInvoiceProject] = useState("CCTV AMC Support");
-  const [invoiceSubtotal, setInvoiceSubtotal] = useState("1200");
-  const [financeExpenses, setFinanceExpenses] = useState<FinanceExpense[]>([]);
-  const [vatEntries, setVatEntries] = useState<FinanceVatEntry[]>([]);
-  const [financeInvoices, setFinanceInvoices] = useState<FinanceInvoice[]>([]);
-  const [payments, setPayments] = useState<FinancePayment[]>([]);
-
-  const vatRate = 0.05;
-  const totalCosts = financeExpenses.reduce((sum, item) => sum + item.totalAmount, 0);
-  const totalVatInput = vatEntries.reduce((sum, item) => sum + item.vatAmount, 0);
-  const totalSales = financeInvoices.reduce((sum, item) => sum + item.totalAmount, 0);
-  const totalVatOutput = financeInvoices.reduce((sum, item) => sum + item.vatAmount, 0);
-  const totalPaid = payments.reduce((sum, item) => sum + item.amount, 0);
-  const receivable = totalSales - totalPaid;
-  const vatPayable = Math.max(totalVatOutput - totalVatInput, 0);
-  const netProfit = financeInvoices.reduce((sum, item) => sum + item.subtotal, 0) - financeExpenses.reduce((sum, item) => sum + item.netAmount, 0);
-  const nextNumber = financeExpenses.length + vatEntries.length + financeInvoices.length + payments.length + 2001;
-
-  function createExpense() {
-    const netAmount = Number(expenseNet) || 0;
-    const vatAmount = roundMoney(netAmount * vatRate);
-    const totalAmount = roundMoney(netAmount + vatAmount);
-    setFinanceExpenses((current) => [
-      ...current,
-      {
-        id: `EXP-${nextNumber}`,
-        companyId: activeCompany.id,
-        category: expenseCategory.trim() || "General expense",
-        project: expenseProject.trim() || "Overhead",
-        netAmount,
-        vatAmount,
-        totalAmount,
-        status: "Draft"
-      }
-    ]);
-  }
-
-  function postToVat(expense: FinanceExpense) {
-    setFinanceExpenses((current) => current.map((item) => item.id === expense.id ? { ...item, status: "Posted" } : item));
-    setVatEntries((current) => [
-      ...current,
-      {
-        id: `VAT-P-${nextNumber}`,
-        expenseId: expense.id,
-        type: "Purchase",
-        supplier: "Mock Supplier LLC",
-        netAmount: expense.netAmount,
-        vatAmount: expense.vatAmount,
-        totalAmount: expense.totalAmount
-      }
-    ]);
-  }
-
-  function createInvoice() {
-    const subtotal = Number(invoiceSubtotal) || 0;
-    const vatAmount = roundMoney(subtotal * vatRate);
-    setFinanceInvoices((current) => [
-      ...current,
-      {
-        id: `INV-${nextNumber}`,
-        companyId: activeCompany.id,
-        customer: invoiceCustomer.trim() || "Walk-in customer",
-        project: invoiceProject.trim() || "General service",
-        subtotal,
-        vatAmount,
-        totalAmount: roundMoney(subtotal + vatAmount),
-        status: "Draft"
-      }
-    ]);
-  }
-
-  function sendInvoice(invoice: FinanceInvoice) {
-    setFinanceInvoices((current) => current.map((item) => item.id === invoice.id ? { ...item, status: "Sent" } : item));
-  }
-
-  function recordPayment(invoice: FinanceInvoice) {
-    setPayments((current) => [
-      ...current,
-      {
-        id: `PAY-${nextNumber}`,
-        invoiceId: invoice.id,
-        customer: invoice.customer,
-        amount: invoice.totalAmount,
-        method: "Bank transfer",
-        reference: `REF-${nextNumber}`
-      }
-    ]);
-    setFinanceInvoices((current) => current.map((item) => item.id === invoice.id ? { ...item, status: "Paid" } : item));
-  }
-
-  return (
-    <div className="space-y-4">
-      <SectionTitle title="Expense to Profit Workflow" subtitle="Expense -> VAT Register -> Invoice -> Payment -> Profit" />
-      <div className="grid gap-3 md:grid-cols-5">
-        <FlowStep icon={<ReceiptText className="h-4 w-4" />} label="Expenses" count={financeExpenses.length} />
-        <FlowStep icon={<FileText className="h-4 w-4" />} label="VAT entries" count={vatEntries.length} />
-        <FlowStep icon={<FileText className="h-4 w-4" />} label="Invoices" count={financeInvoices.length} />
-        <FlowStep icon={<CircleDollarSign className="h-4 w-4" />} label="Payments" count={payments.length} />
-        <FlowStep icon={<TrendingUp className="h-4 w-4" />} label="Profit" count={Math.round(netProfit)} />
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Create expense</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
-            <Field label="Category" value={expenseCategory} onChange={setExpenseCategory} />
-            <Field label="Project" value={expenseProject} onChange={setExpenseProject} />
-            <Field label="Net amount" value={expenseNet} onChange={setExpenseNet} />
-            <Button className="self-end" variant="primary" onClick={createExpense}><Plus className="h-4 w-4" /> Add expense</Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Create invoice</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
-            <Field label="Customer" value={invoiceCustomer} onChange={setInvoiceCustomer} />
-            <Field label="Project" value={invoiceProject} onChange={setInvoiceProject} />
-            <Field label="Subtotal" value={invoiceSubtotal} onChange={setInvoiceSubtotal} />
-            <Button className="self-end" variant="primary" onClick={createInvoice}><Plus className="h-4 w-4" /> Create invoice</Button>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-5">
-        <Info label="Cost incl. VAT" value={money(totalCosts, activeCompany.currency)} />
-        <Info label="Input VAT" value={money(totalVatInput, activeCompany.currency)} />
-        <Info label="Output VAT" value={money(totalVatOutput, activeCompany.currency)} />
-        <Info label="Receivable" value={money(receivable, activeCompany.currency)} />
-        <Info label="Net profit" value={money(netProfit, activeCompany.currency)} />
-      </div>
-
-      <WorkflowTable title="1. Expenses">
-        <thead><tr><Th>ID</Th><Th>Category</Th><Th>Project</Th><Th>Net</Th><Th>VAT</Th><Th>Total</Th><Th>Status</Th><Th>Action</Th></tr></thead>
-        <tbody>
-          {financeExpenses.map((expense) => (
-            <tr key={expense.id}>
-              <Td>{expense.id}</Td><Td>{expense.category}</Td><Td>{expense.project}</Td><Td>{money(expense.netAmount, activeCompany.currency)}</Td><Td>{money(expense.vatAmount, activeCompany.currency)}</Td><Td>{money(expense.totalAmount, activeCompany.currency)}</Td>
-              <Td><Badge variant={expense.status === "Posted" ? "success" : "warning"}>{expense.status}</Badge></Td>
-              <Td><Button size="sm" disabled={expense.status === "Posted"} onClick={() => postToVat(expense)}>Post VAT</Button></Td>
-            </tr>
-          ))}
-        </tbody>
-      </WorkflowTable>
-
-      <WorkflowTable title="2. VAT Purchase Register">
-        <thead><tr><Th>ID</Th><Th>Expense</Th><Th>Supplier</Th><Th>Net</Th><Th>Input VAT</Th><Th>Total</Th></tr></thead>
-        <tbody>
-          {vatEntries.map((entry) => (
-            <tr key={entry.id}>
-              <Td>{entry.id}</Td><Td>{entry.expenseId}</Td><Td>{entry.supplier}</Td><Td>{money(entry.netAmount, activeCompany.currency)}</Td><Td>{money(entry.vatAmount, activeCompany.currency)}</Td><Td>{money(entry.totalAmount, activeCompany.currency)}</Td>
-            </tr>
-          ))}
-        </tbody>
-      </WorkflowTable>
-
-      <WorkflowTable title="3. Invoices">
-        <thead><tr><Th>ID</Th><Th>Customer</Th><Th>Project</Th><Th>Subtotal</Th><Th>VAT</Th><Th>Total</Th><Th>Status</Th><Th>Actions</Th></tr></thead>
-        <tbody>
-          {financeInvoices.map((invoice) => (
-            <tr key={invoice.id}>
-              <Td>{invoice.id}</Td><Td>{invoice.customer}</Td><Td>{invoice.project}</Td><Td>{money(invoice.subtotal, activeCompany.currency)}</Td><Td>{money(invoice.vatAmount, activeCompany.currency)}</Td><Td>{money(invoice.totalAmount, activeCompany.currency)}</Td>
-              <Td><Badge variant={invoice.status === "Paid" ? "success" : invoice.status === "Sent" ? "info" : "warning"}>{invoice.status}</Badge></Td>
-              <Td className="space-x-2">
-                <Button size="sm" disabled={invoice.status !== "Draft"} onClick={() => sendInvoice(invoice)}>Send</Button>
-                <Button size="sm" disabled={invoice.status !== "Sent"} onClick={() => recordPayment(invoice)}>Record payment</Button>
-              </Td>
-            </tr>
-          ))}
-        </tbody>
-      </WorkflowTable>
-
-      <WorkflowTable title="4. Payments">
-        <thead><tr><Th>ID</Th><Th>Invoice</Th><Th>Customer</Th><Th>Amount</Th><Th>Method</Th><Th>Reference</Th></tr></thead>
-        <tbody>
-          {payments.map((payment) => (
-            <tr key={payment.id}>
-              <Td>{payment.id}</Td><Td>{payment.invoiceId}</Td><Td>{payment.customer}</Td><Td>{money(payment.amount, activeCompany.currency)}</Td><Td>{payment.method}</Td><Td>{payment.reference}</Td>
-            </tr>
-          ))}
-        </tbody>
-      </WorkflowTable>
-
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>5. Profit and VAT summary</CardTitle>
-          <Badge variant={netProfit >= 0 ? "success" : "danger"}>{netProfit >= 0 ? "Profitable" : "Loss"}</Badge>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-4">
-          <Info label="Payments received" value={money(totalPaid, activeCompany.currency)} />
-          <Info label="Receivables" value={money(receivable, activeCompany.currency)} />
-          <Info label="VAT payable" value={money(vatPayable, activeCompany.currency)} />
-          <Info label="Net profit before overhead" value={money(netProfit, activeCompany.currency)} />
-        </CardContent>
-      </Card>
     </div>
   );
 }
@@ -1148,81 +936,6 @@ function AssetsPanel() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {assetList.map((asset) => <AssetCard key={asset.code} {...asset} />)}
       </div>
-    </div>
-  );
-}
-
-function EmployeePerformance() {
-  const [employeeList, setEmployeeList] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    apiFetch<any[]>("api/Employees/performance")
-      .then((data) => {
-        if (active) {
-          setEmployeeList(data);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        console.error("Error fetching employee performance:", err);
-        if (active) {
-          setLoading(false);
-        }
-      });
-    return () => { active = false; };
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <span className="text-slate-500">Loading performance data...</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      <SectionTitle title="Employee Performance" subtitle="Output-focused accountability. No mouse tracking, no login-duration tracking." />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        {employeeList.map((employee) => (
-          <EmployeeScoreCard
-            key={employee.name}
-            name={employee.name}
-            role={employee.role}
-            productivity={employee.productivity}
-            completed={employee.completed}
-            overdue={employee.overdue}
-          />
-        ))}
-      </div>
-      <DataTable title="Performance detail" action="Assign task">
-        <thead>
-          <tr>
-            <Th>Employee</Th>
-            <Th>Follow-up</Th>
-            <Th>Timesheet</Th>
-            <Th>Revenue</Th>
-            <Th>Score</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {employeeList.map((employee) => (
-            <tr key={employee.name}>
-              <Td>{employee.name}</Td>
-              <Td>{percent(employee.followUp)}</Td>
-              <Td>{percent(employee.timesheet)}</Td>
-              <Td>{money(employee.revenue)}</Td>
-              <Td>
-                <Badge variant={employee.productivity < 70 ? "danger" : "success"}>
-                  {percent(employee.productivity)}
-                </Badge>
-              </Td>
-            </tr>
-          ))}
-        </tbody>
-      </DataTable>
     </div>
   );
 }

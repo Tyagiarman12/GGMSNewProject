@@ -51,6 +51,8 @@ namespace GGMSNEWPROJECT.Controllers
             public string Title { get; set; } = string.Empty;
             public decimal Amount { get; set; }
             public decimal Vat { get; set; }
+            public decimal Discount { get; set; }
+            public string DiscountType { get; set; } = "Percentage";
             public string Status { get; set; } = "Draft";
             public string Date { get; set; } = string.Empty;
             public string Remarks { get; set; } = string.Empty;
@@ -90,6 +92,8 @@ namespace GGMSNEWPROJECT.Controllers
                 Title = dto.Title.Trim(),
                 Amount = dto.Amount,
                 Vat = dto.Vat,
+                Discount = dto.Discount,
+                DiscountType = dto.DiscountType,
                 Status = dto.Status,
                 Date = string.IsNullOrEmpty(dto.Date) ? System.DateTime.Now.ToString("yyyy-MM-dd") : dto.Date,
                 Remarks = dto.Remarks.Trim(),
@@ -125,6 +129,8 @@ namespace GGMSNEWPROJECT.Controllers
             enquiry.Title = dto.Title.Trim();
             enquiry.Amount = dto.Amount;
             enquiry.Vat = dto.Vat;
+            enquiry.Discount = dto.Discount;
+            enquiry.DiscountType = dto.DiscountType;
             enquiry.Status = dto.Status;
             enquiry.Date = dto.Date;
             enquiry.Remarks = dto.Remarks.Trim();

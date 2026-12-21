@@ -24,7 +24,9 @@ export async function apiFetch<T>(endpoint: string, options?: RequestInit): Prom
 
   const isFormData = typeof FormData !== "undefined" && options?.body instanceof FormData;
   const headers = new Headers(options?.headers);
-  headers.set("X-Company-ID", activeCompanyId);
+  if (!headers.has("X-Company-ID")) {
+    headers.set("X-Company-ID", activeCompanyId);
+  }
   if (isFormData) {
     headers.delete("Content-Type");
   } else {

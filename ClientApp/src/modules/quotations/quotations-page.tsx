@@ -37,8 +37,21 @@ import {
   Send,
   ChevronDown,
   ListChecks,
-  ShoppingCart
+  ShoppingCart,
+  Layers,
+  CheckCircle2
 } from "lucide-react";
+
+const DEFAULT_QUOTATION_TERMS = [
+  "1. Validity: This quotation is valid for 30 days from the issue date unless stated otherwise.",
+  "2. Prices & taxes: Prices are in the currency shown; applicable VAT and statutory charges will be added as stated.",
+  "3. Payment: Payment is due according to the payment schedule agreed in this quotation.",
+  "4. Advance payment: Any agreed advance payment must be received before procurement or work begins.",
+  "5. Delivery & completion: Timelines start after order acceptance and receipt of required information and payments.",
+  "6. Scope changes: Additional work or changes require written approval and may affect the price and timeline.",
+  "7. Warranty: Warranty coverage applies only as specified in this quotation or the applicable manufacturer terms.",
+  "8. Acceptance: A signed copy or official purchase order confirms acceptance of this quotation and its terms."
+].join("\n");
 
 function amountInWords(amount: number, currency: string = "OMR"): string {
   if (isNaN(amount) || amount <= 0) return "Zero " + currency + " Only";
@@ -61,6 +74,27 @@ function amountInWords(amount: number, currency: string = "OMR"): string {
     words += (whole > 0 ? " and " : "") + convert(baisa) + " Baisa";
   }
   return (words || ("Zero " + currency)) + " Only";
+}
+
+function getQuotationDiscountAmount(quotation: any, totalAmount: number): number {
+  const discount = Number(quotation.discount) || 0;
+  const discountAmount = quotation.discountType === "Amount"
+    ? discount
+    : totalAmount * (discount / 100);
+  return Math.round(discountAmount * 100) / 100;
+}
+
+function getQuotationVatAmount(amount: number): number {
+  return Math.round(amount * 0.05 * 100) / 100;
+}
+
+function getQuotationShippingTransportationAmount(quotation: any, itemTotal: number): number {
+  const savedAmount = (Number(quotation.shippingCost) || 0) + (Number(quotation.transportationCost) || 0);
+  if (savedAmount > 0 || !Number.isFinite(itemTotal) || itemTotal <= 0) return Math.max(savedAmount, 0);
+
+  const discount = getQuotationDiscountAmount(quotation, itemTotal);
+  const inferredAmount = (Number(quotation.amount) || 0) - Math.max(itemTotal - discount, 0);
+  return Math.max(Math.round(inferredAmount * 1000) / 1000, 0);
 }
 
 export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurchase }: { activeCompany: Company; onConvertToInvoice?: (quotation: any) => void; onCreatePurchase?: (quotation: any) => void }) {
@@ -101,11 +135,13 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
   const [remarks, setRemarks] = useState("");
   const [quoteDate, setQuoteDate] = useState(new Date().toISOString().split("T")[0]);
   const [discountAmount, setDiscountAmount] = useState("0");
+  const [discountType, setDiscountType] = useState<"Percentage" | "Amount">("Percentage");
+  const [shippingTransportationCost, setShippingTransportationCost] = useState("0");
   const [quoteLines, setQuoteLines] = useState<any[]>([]);
   const [editingLineIdx, setEditingLineIdx] = useState<number | null>(null);
   const [status, setStatus] = useState("Draft");
   const [notes, setNotes] = useState("");
-  const [termsAndConditions, setTermsAndConditions] = useState("");
+  const [termsAndConditions, setTermsAndConditions] = useState(DEFAULT_QUOTATION_TERMS);
 
   // Item Picker State
   const [selectedProductId, setSelectedProductId] = useState("");
@@ -143,6 +179,11 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
   const [newProductStock, setNewProductStock] = useState("");
   const [quickProductError, setQuickProductError] = useState("");
   const [quickProductErrorPopup, setQuickProductErrorPopup] = useState<string | null>(null);
+  const [isQuickGroupModalOpen, setIsQuickGroupModalOpen] = useState(false);
+  const [quickGroupName, setQuickGroupName] = useState("");
+  const [quickGroupVatPercentage, setQuickGroupVatPercentage] = useState<"5.0" | "0.0">("5.0");
+  const [quickGroupSubmitting, setQuickGroupSubmitting] = useState(false);
+  const [quickGroupError, setQuickGroupError] = useState("");
 
   // Send Quotation Modal State
   const [deletingQuote, setDeletingQuote] = useState<any | null>(null);
@@ -174,6 +215,44 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
       setNewProductVatRate(vatDecimal);
     } else {
       setNewProductVatRate("");
+    }
+  };
+
+  const openQuickGroupModal = () => {
+    setQuickGroupName("");
+    setQuickGroupVatPercentage("5.0");
+    setQuickGroupError("");
+    setIsQuickGroupModalOpen(true);
+  };
+
+  const handleQuickAddProductGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickGroupName.trim()) {
+      setQuickGroupError("Product Group Name is required.");
+      return;
+    }
+
+    setQuickGroupSubmitting(true);
+    setQuickGroupError("");
+    try {
+      const newGroup = await apiFetch<ProductGroupItem>("api/ProductGroups", {
+        method: "POST",
+        body: JSON.stringify({
+          name: quickGroupName.trim(),
+          vatPercentage: parseFloat(quickGroupVatPercentage),
+          companyId: activeCompany.id
+        })
+      });
+
+      setProductGroups((currentGroups) => [newGroup, ...currentGroups.filter((group) => group.id !== newGroup.id)]);
+      setNewProductGroupId(String(newGroup.id));
+      setNewProductVatRate((newGroup.vatPercentage / 100).toString());
+      setIsQuickGroupModalOpen(false);
+    } catch (err: any) {
+      console.error("Error creating Product Group from quotation:", err);
+      setQuickGroupError(err?.message || "Failed to create Product Group.");
+    } finally {
+      setQuickGroupSubmitting(false);
     }
   };
 
@@ -301,28 +380,32 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
     // 1. Total Amount (sum of lines qty * rate)
     const totalAmount = quoteLines.reduce((sum, line) => sum + (line.qty * line.rate), 0);
 
-    // 2. Less: Discount (calculated as percentage)
-    const discountPct = parseFloat(discountAmount) || 0;
-    const discount = Math.round(totalAmount * (discountPct / 100) * 100) / 100;
+    const discountInput = Math.max(0, parseFloat(discountAmount) || 0);
+    const discount = getQuotationDiscountAmount(
+      { discount: discountInput, discountType },
+      totalAmount
+    );
+    const shippingTransportation = Math.max(0, parseFloat(shippingTransportationCost) || 0);
 
-    // 3. Subtotal
-    const subtotal = Math.max(totalAmount - discount, 0);
+    // Shipping and transportation are taxable, so include them before VAT.
+    const subtotal = Math.max(totalAmount - discount, 0) + shippingTransportation;
 
-    // 4. Add: 5% VAT on subtotal
-    const vat = Math.round(subtotal * 0.05 * 100) / 100;
+    // Add 5% VAT on the discounted items and taxable charges.
+    const vat = getQuotationVatAmount(subtotal);
 
-    // 5. Grand Total
     const grandTotal = subtotal + vat;
 
     return {
       totalAmount,
       discount,
-      discountPct,
+      discountInput,
+      discountType,
+      shippingTransportation,
       subtotal,
       vat,
       grandTotal
     };
-  }, [quoteLines, discountAmount]);
+  }, [quoteLines, discountAmount, discountType, shippingTransportationCost]);
 
   const handleQuotationProductChange = (pId: string) => {
     setSelectedProductId(pId);
@@ -424,6 +507,9 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
       lastFollowUp: editingQuotation ? editingQuotation.lastFollowUp : "Not sent",
       salesperson: salesman,
       discount: parseFloat(discountAmount) || 0,
+      discountType,
+      shippingCost: calculatedTotals.shippingTransportation,
+      transportationCost: 0,
       itemsJson: JSON.stringify(quoteLines),
       notes: notes,
       termsAndConditions: termsAndConditions
@@ -453,9 +539,11 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
       setRequestNo("");
       setQuoteLines([]);
       setDiscountAmount("0");
+      setDiscountType("Percentage");
+      setShippingTransportationCost("0");
       setStatus("Draft");
       setNotes("");
-      setTermsAndConditions("");
+      setTermsAndConditions(DEFAULT_QUOTATION_TERMS);
       setEditingQuotation(null);
       setEditingLineIdx(null);
     } catch (e) {
@@ -473,19 +561,23 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
     setTelephone(quote.telephone || "");
     setSalesman(quote.salesperson || "");
     setDiscountAmount(String(quote.discount || 0));
+    setDiscountType(quote.discountType === "Amount" ? "Amount" : "Percentage");
     setRemarks(quote.remarks || "");
     setRequestNo(quote.requestNo || "");
     setQuoteDate(quote.quoteDate || new Date().toISOString().split("T")[0]);
     setStatus(quote.status || "Draft");
     setNotes(quote.notes || "");
-    setTermsAndConditions(quote.termsAndConditions || "");
+    setTermsAndConditions(quote.termsAndConditions?.trim() || DEFAULT_QUOTATION_TERMS);
 
+    let parsedLines: any[] = [];
     try {
-      const parsedLines = JSON.parse(quote.itemsJson || "[]");
-      setQuoteLines(parsedLines);
+      parsedLines = JSON.parse(quote.itemsJson || "[]");
     } catch (e) {
-      setQuoteLines([]);
+      parsedLines = [];
     }
+    const itemTotal = parsedLines.reduce((sum, line) => sum + (Number(line.qty) * Number(line.rate)), 0);
+    setShippingTransportationCost(String(getQuotationShippingTransportationAmount(quote, itemTotal)));
+    setQuoteLines(parsedLines);
     setEditingLineIdx(null);
     setViewMode("create");
   };
@@ -500,9 +592,11 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
     setRequestNo("");
     setQuoteLines([]);
     setDiscountAmount("0");
+    setDiscountType("Percentage");
+    setShippingTransportationCost("0");
     setStatus("Draft");
     setNotes("");
-    setTermsAndConditions("");
+    setTermsAndConditions(DEFAULT_QUOTATION_TERMS);
     setQuoteDate(new Date().toISOString().split("T")[0]);
     setEditingLineIdx(null);
     setViewMode("create");
@@ -1462,78 +1556,183 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
           </Card>
 
           {/* Bottom Calculations section */}
-          <div className="grid gap-8 md:grid-cols-2 pt-2">
-            <div className="space-y-4 max-w-md w-full">
-              <div className="bg-white p-4.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Discount Amount (%)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="0.0"
-                  value={discountAmount}
-                  onChange={(e) => setDiscountAmount(e.target.value)}
-                  className="block w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 font-mono font-bold text-right outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all"
-                />
-              </div>
+          <div className="grid items-start gap-5 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.78fr)]">
+            <div className="space-y-4">
+              <section className="rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-5 shadow-sm">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                    <Coins className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Discount</h3>
+                    <p className="mt-0.5 text-xs text-slate-500">Choose how the discount is applied to this quotation.</p>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">Discount type</label>
+                    <select
+                      value={discountType}
+                      onChange={(e) => setDiscountType(e.target.value as "Percentage" | "Amount")}
+                      className="block h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+                    >
+                      <option value="Percentage">Percentage (%)</option>
+                      <option value="Amount">Flat amount</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      {discountType === "Percentage" ? "Discount rate" : "Discount amount"}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        min="0"
+                        step={discountType === "Percentage" ? "0.1" : "0.001"}
+                        placeholder={discountType === "Percentage" ? "0.0" : "0.000"}
+                        value={discountAmount}
+                        onChange={(e) => setDiscountAmount(e.target.value)}
+                        className="block h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-14 text-right font-mono text-sm font-bold text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+                      />
+                      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-bold text-slate-400">
+                        {discountType === "Percentage" ? "%" : activeCompany.currency || "OMR"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </section>
 
-              <div className="bg-white p-4.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Quotation Notes (Internal)</label>
-                <textarea
-                  rows={2}
-                  placeholder="Internal reminders, remarks or transaction records..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all"
-                />
-              </div>
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <Package className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Shipping & transportation</h3>
+                    <p className="mt-0.5 text-xs text-slate-500">These charges are included before VAT is calculated.</p>
+                  </div>
+                </div>
+                <div className="max-w-sm">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">Shipping & transportation amount</label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      placeholder="0.000"
+                      value={shippingTransportationCost}
+                      onChange={(e) => setShippingTransportationCost(e.target.value)}
+                      className="block h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-3 pr-14 text-right font-mono text-sm font-bold text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10"
+                    />
+                    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-bold text-slate-400">
+                      {activeCompany.currency || "OMR"}
+                    </span>
+                  </div>
+                </div>
+              </section>
 
-              <div className="bg-white p-4.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Terms & Conditions (Visible)</label>
-                <textarea
-                  rows={2}
-                  placeholder="Warranty period, payment structure, delivery options..."
-                  value={termsAndConditions}
-                  onChange={(e) => setTermsAndConditions(e.target.value)}
-                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all"
-                />
-              </div>
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4">
+                  <h3 className="text-sm font-bold text-slate-900">Additional details</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">Add internal notes or customer-facing terms.</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">Internal notes</label>
+                    <textarea
+                      rows={8}
+                      placeholder="Internal reminders, remarks or transaction records..."
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      className="block w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">Terms & conditions <span className="font-normal text-slate-400">(shown on quotation)</span></label>
+                    <textarea
+                      rows={8}
+                      placeholder="Add quotation terms and conditions..."
+                      value={termsAndConditions}
+                      onChange={(e) => setTermsAndConditions(e.target.value)}
+                      className="block w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10"
+                    />
+                  </div>
+                </div>
+              </section>
             </div>
 
-            <div className="bg-slate-50/50 rounded-2xl p-6 border border-slate-200/80 space-y-3 justify-self-end w-full max-w-sm text-xs font-semibold h-fit shadow-2xs">
-              <div className="flex justify-between items-center text-slate-500">
-                <span>Total Amount:</span>
-                <span className="font-mono font-bold text-slate-700 text-sm">{calculatedTotals.totalAmount.toFixed(2)} OMR</span>
-              </div>
-              <div className="flex justify-between items-center text-red-600">
-                <span>Less: Discount ({calculatedTotals.discountPct}%):</span>
-                <span className="font-mono font-bold">-{calculatedTotals.discount.toFixed(2)} OMR</span>
-              </div>
-              <div className="flex justify-between items-center border-t border-slate-200/60 pt-2.5 text-slate-850 font-bold">
-                <span>Subtotal:</span>
-                <span className="font-mono text-sm">{calculatedTotals.subtotal.toFixed(2)} OMR</span>
-              </div>
-              <div className="flex justify-between items-center text-slate-500">
-                <span>Add: 5% VAT Amount:</span>
-                <span className="font-mono text-slate-750 font-bold">{calculatedTotals.vat.toFixed(2)} OMR</span>
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="mb-5 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Quotation summary</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">Totals update as you edit the quotation.</p>
+                </div>
               </div>
 
-              <div className="relative overflow-hidden bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 p-4.5 rounded-2xl text-white shadow-md shadow-blue-500/15">
-                <div className="absolute top-0 right-0 -mt-4 -mr-4 w-20 h-20 bg-white/10 rounded-full blur-xl"></div>
-                <div className="flex justify-between items-center relative z-10">
-                  <span className="font-bold uppercase text-[10px] tracking-widest text-blue-100">
-                    Grand Total
+              <div className="space-y-3 text-sm">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-slate-500">
+                  <span>Total amount</span>
+                  <span className="whitespace-nowrap font-mono font-semibold text-slate-800">
+                    {calculatedTotals.totalAmount.toFixed(3)} {activeCompany.currency || "OMR"}
                   </span>
-                  <div className="text-right">
-                    <span className="font-mono font-black text-xl tracking-tight block">
-                      {calculatedTotals.grandTotal.toFixed(2)}
+                </div>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-rose-600">
+                  <span className="min-w-0">
+                    Discount
+                    <span className="ml-1 text-xs text-rose-500">
+                      ({calculatedTotals.discountType === "Percentage"
+                        ? `${calculatedTotals.discountInput}%`
+                        : "flat amount"})
                     </span>
-                    <span className="text-[9px] text-blue-100 font-bold uppercase tracking-wider">
-                      OMR Total Due
+                  </span>
+                  <span className="whitespace-nowrap font-mono font-semibold">
+                    -{calculatedTotals.discount.toFixed(3)} {activeCompany.currency || "OMR"}
+                  </span>
+                </div>
+                {calculatedTotals.shippingTransportation > 0 && (
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-slate-500">
+                    <span>Shipping & transportation</span>
+                    <span className="whitespace-nowrap font-mono font-semibold text-slate-700">
+                      {calculatedTotals.shippingTransportation.toFixed(3)} {activeCompany.currency || "OMR"}
+                    </span>
+                  </div>
+                )}
+                <div className="border-t border-dashed border-slate-200 pt-3">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 font-semibold text-slate-800">
+                    <span>Subtotal</span>
+                    <span className="whitespace-nowrap font-mono">
+                      {calculatedTotals.subtotal.toFixed(3)} {activeCompany.currency || "OMR"}
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-slate-500">
+                    <span>VAT <span className="text-xs">(5%)</span></span>
+                    <span className="whitespace-nowrap font-mono font-semibold text-slate-700">
+                      {calculatedTotals.vat.toFixed(3)} {activeCompany.currency || "OMR"}
                     </span>
                   </div>
                 </div>
               </div>
-            </div>
+
+              <div className="mt-5 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 p-4 text-white shadow-md shadow-blue-500/15">
+                <div className="grid min-w-0 grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-100">Grand total</p>
+                    <p className="mt-1 text-xs text-blue-100">Including VAT</p>
+                  </div>
+                  <div className="min-w-0 text-left sm:text-right">
+                    <p className="whitespace-nowrap font-mono text-2xl font-black tracking-tight">
+                      {calculatedTotals.grandTotal.toFixed(3)}
+                    </p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-blue-100">
+                      {activeCompany.currency || "OMR"} total due
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
 
           <div className="flex justify-end gap-3 pt-6 border-t border-slate-200/60">
@@ -1653,30 +1852,56 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
           {/* Pricing Sequence */}
           <div className="flex justify-end">
             <div className="bg-slate-50/50 rounded-2xl p-5 border border-slate-200/80 space-y-2.5 w-full max-w-sm text-xs font-semibold shadow-2xs">
-              {selectedQuote.discount > 0 ? (
-                <>
+              {(() => {
+                const lines = JSON.parse(selectedQuote.itemsJson || "[]") as any[];
+                const itemTotal = lines.reduce((sum, line) => sum + (Number(line.qty) * Number(line.rate)), 0);
+                const discountValue = Number(selectedQuote.discount) || 0;
+                const shippingTransportation = getQuotationShippingTransportationAmount(selectedQuote, itemTotal);
+                const itemNetAmount = selectedQuote.amount - shippingTransportation;
+                const fallbackTotal = selectedQuote.discountType === "Amount"
+                  ? itemNetAmount + discountValue
+                  : discountValue < 100
+                    ? itemNetAmount / (1 - (discountValue / 100))
+                    : itemNetAmount;
+                const totalAmount = itemTotal || fallbackTotal;
+                const discount = getQuotationDiscountAmount(selectedQuote, totalAmount);
+                const hasAdjustments = discountValue > 0 || shippingTransportation > 0;
+
+                return hasAdjustments ? (
+                  <>
+                    <div className="flex justify-between text-slate-500">
+                      <span>Items total:</span>
+                      <span className="font-mono font-bold">{totalAmount.toFixed(3)} OMR</span>
+                    </div>
+                    {discountValue > 0 && (
+                      <div className="flex justify-between text-red-600">
+                        <span>Discount ({selectedQuote.discountType === "Amount" ? "Flat amount" : `${selectedQuote.discount}%`}):</span>
+                        <span className="font-mono font-bold">-{discount.toFixed(3)} OMR</span>
+                      </div>
+                    )}
+                    {shippingTransportation > 0 && (
+                      <div className="flex justify-between text-slate-500">
+                        <span>Shipping & transportation:</span>
+                        <span className="font-mono font-bold">{shippingTransportation.toFixed(3)} OMR</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between border-t border-slate-200/60 pt-2.5 font-bold text-slate-800">
+                      <span>Subtotal:</span>
+                      <span className="font-mono">{selectedQuote.amount.toFixed(3)} OMR</span>
+                    </div>
+                  </>
+                ) : (
                   <div className="flex justify-between text-slate-500">
-                    <span>Total Amount:</span>
-                    <span className="font-mono font-bold">{(selectedQuote.amount / (1 - (selectedQuote.discount / 100))).toFixed(2)} OMR</span>
-                  </div>
-                  <div className="flex justify-between text-red-600">
-                    <span>Less: Discount ({selectedQuote.discount}%):</span>
-                    <span className="font-mono font-bold">-{(selectedQuote.amount / (1 - (selectedQuote.discount / 100)) * (selectedQuote.discount / 100)).toFixed(2)} OMR</span>
-                  </div>
-                  <div className="flex justify-between border-t border-slate-200/60 pt-2.5 font-bold text-slate-800">
                     <span>Subtotal:</span>
-                    <span className="font-mono">{selectedQuote.amount.toFixed(2)} OMR</span>
+                    <span className="font-mono font-bold text-slate-800">{selectedQuote.amount.toFixed(3)} OMR</span>
                   </div>
-                </>
-              ) : (
-                <div className="flex justify-between text-slate-500">
-                  <span>Subtotal:</span>
-                  <span className="font-mono font-bold text-slate-800">{selectedQuote.amount.toFixed(2)} OMR</span>
-                </div>
-              )}
+                );
+              })()}
               <div className="flex justify-between text-slate-500">
                 <span>Add: 5% VAT:</span>
-                <span className="font-mono font-semibold text-slate-700">{selectedQuote.vat.toFixed(2)} OMR</span>
+                <span className="font-mono font-semibold text-slate-700">
+                  {getQuotationVatAmount(Number(selectedQuote.amount) || 0).toFixed(3)} OMR
+                </span>
               </div>
 
               <div className="relative overflow-hidden bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 p-4.5 rounded-2xl text-white shadow-md shadow-blue-500/15">
@@ -1687,7 +1912,7 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                   </span>
                   <div className="text-right">
                     <span className="font-mono font-black text-xl tracking-tight block">
-                      {(selectedQuote.amount + selectedQuote.vat).toFixed(2)}
+                      {(Number(selectedQuote.amount) + getQuotationVatAmount(Number(selectedQuote.amount) || 0)).toFixed(3)}
                     </span>
                     <span className="text-[9px] text-blue-100 font-bold uppercase tracking-wider">
                       OMR Total Due
@@ -1969,9 +2194,20 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-1">
-                    Product Group <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                      Product Group <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={openQuickGroupModal}
+                      aria-label="Add product group"
+                      title="Add Product Group"
+                      className="h-7 w-7 rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center transition"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
                   <SearchableSelect
                     required
                     value={newProductGroupId}
@@ -2104,6 +2340,85 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                 </Button>
                 <Button type="submit" variant="primary" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-10 px-5 rounded-xl shadow-md shadow-emerald-500/20">
                   Save Product
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {isQuickGroupModalOpen && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 bg-slate-50/50">
+              <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <Layers className="h-5 w-5 text-blue-600" />
+                Add Product Group
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsQuickGroupModalOpen(false)}
+                className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleQuickAddProductGroup} className="p-6 space-y-4">
+              {quickGroupError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {quickGroupError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-1">
+                  Product Group Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. CCTV, Storage, Cable, Software"
+                  value={quickGroupName}
+                  onChange={(e) => setQuickGroupName(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500 focus:bg-white transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-1">
+                  VAT Percentage <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={quickGroupVatPercentage}
+                  onChange={(e) => setQuickGroupVatPercentage(e.target.value as "5.0" | "0.0")}
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                >
+                  <option value="5.0">5% VAT (Standard Rate)</option>
+                  <option value="0.0">0% VAT (Exempt / Zero-Rated)</option>
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1.5">
+                  Products linked to this group will automatically adopt this VAT percentage rate.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                <Button
+                  type="button"
+                  onClick={() => setIsQuickGroupModalOpen(false)}
+                  disabled={quickGroupSubmitting}
+                  className="h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={quickGroupSubmitting}
+                  variant="primary"
+                  className="h-10 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl flex items-center gap-2 shadow-md shadow-blue-500/20"
+                >
+                  {quickGroupSubmitting
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : <CheckCircle2 className="h-4 w-4" />}
+                  Create Product Group
                 </Button>
               </div>
             </form>
@@ -2276,9 +2591,19 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                 } catch (e) { }
 
                 const subtotal = printQuote.amount || 0;
-                const vat = printQuote.vat || 0;
-                const discount = printQuote.discount ? (subtotal * (printQuote.discount / 100)) : 0;
-                const grandTotal = subtotal + vat - discount;
+                const vat = getQuotationVatAmount(Number(printQuote.amount) || 0);
+                const itemTotal = lines.reduce((sum: number, line: any) => sum + (Number(line.qty) * Number(line.rate)), 0);
+                const discountValue = Number(printQuote.discount) || 0;
+                const shippingTransportation = getQuotationShippingTransportationAmount(printQuote, itemTotal);
+                const itemNetAmount = subtotal - shippingTransportation;
+                const fallbackTotal = printQuote.discountType === "Amount"
+                  ? itemNetAmount + discountValue
+                  : discountValue < 100
+                    ? itemNetAmount / (1 - (discountValue / 100))
+                    : itemNetAmount;
+                const itemsTotal = itemTotal || fallbackTotal;
+                const discount = printQuote.discount ? getQuotationDiscountAmount(printQuote, itemsTotal) : 0;
+                const grandTotal = subtotal + vat;
                 const currency = activeCompany.currency || "OMR";
 
                 return (
@@ -2339,16 +2664,28 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                       {/* Totals Table */}
                       <div className="md:col-span-5 rounded-xl border border-slate-300 overflow-hidden text-xs divide-y divide-slate-200">
                         <div className="flex justify-between p-2.5 bg-white font-semibold">
-                          <span className="text-slate-600">Net Amount ({currency}):</span>
+                          <span className="text-slate-600">Items total ({currency}):</span>
+                          <span className="font-mono font-bold text-slate-900">{itemsTotal.toFixed(3)}</span>
+                        </div>
+                        {discount > 0 && (
+                          <div className="flex justify-between p-2.5 bg-white font-semibold">
+                            <span className="text-slate-600">Discount ({currency}):</span>
+                            <span className="font-mono font-bold text-slate-900">-{discount.toFixed(3)}</span>
+                          </div>
+                        )}
+                        {shippingTransportation > 0 && (
+                          <div className="flex justify-between p-2.5 bg-white font-semibold">
+                            <span className="text-slate-600">Shipping & transportation ({currency}):</span>
+                            <span className="font-mono font-bold text-slate-900">{shippingTransportation.toFixed(3)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between p-2.5 bg-white font-semibold">
+                          <span className="text-slate-600">Taxable subtotal ({currency}):</span>
                           <span className="font-mono font-bold text-slate-900">{subtotal.toFixed(3)}</span>
                         </div>
                         <div className="flex justify-between p-2.5 bg-white font-semibold">
                           <span className="text-slate-600">VAT (5%):</span>
                           <span className="font-mono font-bold text-slate-900">{vat.toFixed(3)}</span>
-                        </div>
-                        <div className="flex justify-between p-2.5 bg-white font-semibold">
-                          <span className="text-slate-600">Discount ({currency}):</span>
-                          <span className="font-mono font-bold text-slate-900">{discount.toFixed(3)}</span>
                         </div>
                         <div className="flex justify-between p-3 bg-slate-900 text-white font-black text-sm">
                           <span>Grand Total ({currency}):</span>
@@ -2364,11 +2701,8 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
               {/* Terms & Conditions Section */}
               <div className="pt-2 space-y-1.5 text-xs text-slate-700 font-medium border-t border-slate-200">
                 <h4 className="font-black text-slate-900 uppercase tracking-wider text-[11px]">Terms & Conditions:</h4>
-                <p className="leading-relaxed">
-                  1. We trust the above quotation meets with your approval. Kindly forward technical data/drawings for any specific requirements.
-                </p>
-                <p className="leading-relaxed">
-                  2. All prices are subject to company standard terms of delivery and payment approval.
+                <p className="whitespace-pre-line leading-relaxed">
+                  {printQuote.termsAndConditions?.trim() || DEFAULT_QUOTATION_TERMS}
                 </p>
               </div>
 

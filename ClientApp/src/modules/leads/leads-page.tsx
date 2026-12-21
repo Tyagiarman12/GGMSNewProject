@@ -5,9 +5,9 @@ import { apiFetch } from "../../lib/api";
 import { Badge } from "../../components/ui/badge";
 import type { Company } from "../../data/mock";
 import { money } from "../../lib/utils";
-import { SectionTitle } from "../../modules/shared/screen-kit";
+import { ConfirmDeleteModal, SectionTitle } from "../../modules/shared/screen-kit";
 import { Button } from "../../components/ui/button";
-import { X, Loader2, Edit, FileSpreadsheet, FileText, ChevronLeft, ChevronRight, Plus, Target, Flame, DollarSign, CalendarRange } from "lucide-react";
+import { X, Loader2, Edit, FileSpreadsheet, FileText, ChevronLeft, ChevronRight, Plus, Target, Flame, DollarSign, CalendarRange, ArrowRight, ChevronDown, ListChecks, Trash2 } from "lucide-react";
 import { exportToCSV, exportToPDF } from "../../lib/export";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 
@@ -17,6 +17,11 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
+  const [conversionError, setConversionError] = useState("");
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+  const [deletingLead, setDeletingLead] = useState<any | null>(null);
+  const [deletingLeadRequest, setDeletingLeadRequest] = useState(false);
 
   // Pagination & search states
   const [page, setPage] = useState(1);
@@ -34,6 +39,11 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
   const [formData, setFormData] = useState({
     clientName: "",
     contact: "",
+    mobileNumber: "",
+    landlineNumber: "",
+    email: "",
+    address: "",
+    remarks: "",
     requirement: "",
     value: "",
     status: "New",
@@ -84,6 +94,11 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
     setFormData({
       clientName: "",
       contact: "",
+      mobileNumber: "",
+      landlineNumber: "",
+      email: "",
+      address: "",
+      remarks: "",
       requirement: "",
       value: "",
       status: "New",
@@ -98,6 +113,11 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
     setFormData({
       clientName: lead.clientName,
       contact: lead.contact || "",
+      mobileNumber: lead.mobileNumber || "",
+      landlineNumber: lead.landlineNumber || "",
+      email: lead.email || "",
+      address: lead.address || "",
+      remarks: lead.remarks || "",
       requirement: lead.requirement || "",
       value: String(lead.value ?? ""),
       status: lead.status || "New",
@@ -114,6 +134,11 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
     setFormData({
       clientName: "",
       contact: "",
+      mobileNumber: "",
+      landlineNumber: "",
+      email: "",
+      address: "",
+      remarks: "",
       requirement: "",
       value: "",
       status: "New",
@@ -135,6 +160,11 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
     const payload = {
       clientName: formData.clientName.trim(),
       contact: formData.contact.trim(),
+      mobileNumber: formData.mobileNumber.trim(),
+      landlineNumber: formData.landlineNumber.trim(),
+      email: formData.email.trim(),
+      address: formData.address.trim(),
+      remarks: formData.remarks.trim(),
       requirement: formData.requirement.trim(),
       value: parseFloat(formData.value) || 0,
       status: formData.status,
@@ -169,11 +199,55 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
     }
   };
 
+  const handleConvertToQuotation = async (lead: any) => {
+    setConvertingLeadId(lead.id);
+    setConversionError("");
+    try {
+      const quotation = await apiFetch<any>(`api/Leads/${lead.id}/convert-to-quotation`, {
+        method: "POST",
+        headers: { "X-Company-ID": activeCompany.id }
+      });
+      setLeads((currentLeads) => currentLeads.map((currentLead) =>
+        currentLead.id === lead.id
+          ? { ...currentLead, status: "Converted", convertedQuotationId: quotation.id }
+          : currentLead
+      ));
+    } catch (err: any) {
+      console.error("Failed to convert lead to quotation:", err);
+      setConversionError(err?.message || "Unable to convert this lead to a quotation.");
+    } finally {
+      setConvertingLeadId(null);
+    }
+  };
+
+  const handleDeleteLead = async (lead: any) => {
+    setDeletingLeadRequest(true);
+    try {
+      await apiFetch(`api/Leads/${lead.id}`, {
+        method: "DELETE",
+        headers: { "X-Company-ID": activeCompany.id }
+      });
+      setDeletingLead(null);
+      setLeads((currentLeads) => currentLeads.filter((currentLead) => currentLead.id !== lead.id));
+      setTotalItems((currentTotal) => Math.max(0, currentTotal - 1));
+      if (leads.length === 1 && page > 1) {
+        setPage((currentPage) => currentPage - 1);
+      } else {
+        fetchLeads();
+      }
+    } catch (err: any) {
+      console.error("Error deleting lead:", err);
+      alert(err?.message || "Failed to delete lead.");
+    } finally {
+      setDeletingLeadRequest(false);
+    }
+  };
+
   const handleExportExcel = () => {
     apiFetch<any[]>(`api/Leads?companyId=${activeCompany.id}&paginate=false&search=${search}`)
       .then((data) => {
-        const headers = ["ID", "Client", "Contact", "Requirement", "Value", "Status", "Owner", "Next Follow-up"];
-        const keys = ["id", "clientName", "contact", "requirement", "value", "status", "owner", "nextFollowUp"];
+        const headers = ["ID", "Client", "Contact", "Mobile Number", "Landline Number", "Email", "Address", "Remarks", "Requirement", "Value", "Status", "Owner", "Next Follow-up"];
+        const keys = ["id", "clientName", "contact", "mobileNumber", "landlineNumber", "email", "address", "remarks", "requirement", "value", "status", "owner", "nextFollowUp"];
         exportToCSV(data, headers, keys, "Leads_List");
       })
       .catch((err) => console.error("Export failed:", err));
@@ -182,8 +256,8 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
   const handleExportPDF = () => {
     apiFetch<any[]>(`api/Leads?companyId=${activeCompany.id}&paginate=false&search=${search}`)
       .then((data) => {
-        const headers = ["ID", "Client", "Contact", "Requirement", "Value", "Status", "Owner", "Next Follow-up"];
-        const keys = ["id", "clientName", "contact", "requirement", "value", "status", "owner", "nextFollowUp"];
+        const headers = ["ID", "Client", "Contact", "Mobile Number", "Landline Number", "Email", "Address", "Remarks", "Requirement", "Value", "Status", "Owner", "Next Follow-up"];
+        const keys = ["id", "clientName", "contact", "mobileNumber", "landlineNumber", "email", "address", "remarks", "requirement", "value", "status", "owner", "nextFollowUp"];
         exportToPDF("GGMS Leads Pipeline", data, headers, keys);
       })
       .catch((err) => console.error("Export failed:", err));
@@ -306,7 +380,7 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
               <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
             </div>
           ) : (
-            <table className="w-full text-left border-collapse min-w-[900px]">
+            <table className="w-full text-left border-collapse min-w-[1100px]">
               <thead>
                 <tr className="bg-slate-200/80 border-b border-slate-300 text-[10px] font-extrabold uppercase text-slate-800 tracking-wider">
                   <th className="p-3.5 w-20 text-center">ID</th>
@@ -316,12 +390,20 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                   <th className="p-3.5 w-28 text-center">Status</th>
                   <th className="p-3.5 w-32">Representative</th>
                   <th className="p-3.5 w-36 text-center">Next Action</th>
-                  <th className="p-3.5 w-28 text-center">Actions</th>
+                  <th className="p-3.5 w-28 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="text-xs divide-y divide-slate-100 font-semibold">
+                {conversionError && (
+                  <tr>
+                    <td colSpan={8} className="p-3 text-center text-red-700 bg-red-50">{conversionError}</td>
+                  </tr>
+                )}
                 {leads.map((lead) => (
-                  <tr key={lead.id} className="hover:bg-slate-200/60 transition duration-150">
+                  <tr
+                    key={lead.id}
+                    className={`transition duration-150 hover:bg-slate-200/60 ${openActionMenuId === lead.id ? "bg-slate-200/80" : ""}`}
+                  >
                     <td className="p-3.5 font-bold text-slate-400 text-center font-mono">{lead.id}</td>
                     <td className="p-3.5">
                       <span className="font-bold block text-slate-900">{lead.client}</span>
@@ -346,15 +428,61 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                         {lead.nextFollowUp}
                       </Badge>
                     </td>
-                    <td className="p-3.5">
-                      <div className="flex justify-center items-center">
+                    <td className="p-3.5 text-right">
+                      <div className="relative inline-block">
                         <button
-                          onClick={() => openEditModal(lead)}
-                          className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 border border-slate-200 transition active:scale-95"
-                          title="Edit Lead"
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenActionMenuId(openActionMenuId === lead.id ? null : lead.id);
+                          }}
+                          disabled={convertingLeadId === lead.id}
+                          className="h-8 px-3 rounded-lg bg-slate-600 hover:bg-slate-700 text-white font-semibold text-xs flex items-center justify-center gap-2 transition active:scale-95 shadow-xs border border-slate-500/60 disabled:cursor-wait disabled:opacity-70"
+                          title="Actions Menu"
                         >
-                          <Edit className="h-3.5 w-3.5" /> Edit
+                          {convertingLeadId === lead.id
+                            ? <Loader2 className="h-4 w-4 animate-spin" />
+                            : <ListChecks className="h-4 w-4 text-white" />}
+                          <ChevronDown className="h-3 w-3 text-slate-200 fill-slate-200" />
                         </button>
+
+                        {openActionMenuId === lead.id && (
+                          <>
+                            <div
+                              className="fixed inset-0 z-40"
+                              onClick={() => setOpenActionMenuId(null)}
+                            />
+                            <div className="absolute right-0 top-full mt-1.5 z-50 w-48 rounded-xl bg-white border border-slate-200 shadow-xl py-1.5 text-left text-xs font-semibold">
+                              <button
+                                type="button"
+                                onClick={() => { setOpenActionMenuId(null); openEditModal(lead); }}
+                                className="w-full px-3.5 py-2 text-slate-700 hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2 transition"
+                              >
+                                <Edit className="h-3.5 w-3.5 text-blue-500" /> Edit Lead
+                              </button>
+                              <button
+                                type="button"
+                                disabled={Boolean(lead.convertedQuotationId) || convertingLeadId !== null}
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  handleConvertToQuotation(lead);
+                                }}
+                                className="w-full px-3.5 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-600 flex items-center gap-2 transition disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                <ArrowRight className="h-3.5 w-3.5 text-emerald-500" />
+                                {lead.convertedQuotationId ? `Converted: ${lead.convertedQuotationId}` : "Convert to Quotation"}
+                              </button>
+                              <div className="my-1 border-t border-slate-100" />
+                              <button
+                                type="button"
+                                onClick={() => { setOpenActionMenuId(null); setDeletingLead(lead); }}
+                                className="w-full px-3.5 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-rose-500" /> Delete Lead
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -406,10 +534,9 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
       {/* Add/Edit Modal */}
       {isModalOpen && (
         <div
-          onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-955/65 backdrop-blur-md p-4 overflow-y-auto animate-fade-in"
         >
-          <div className="relative bg-white rounded-3xl border border-slate-100 shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col animate-scale-up">
+          <div className="relative bg-white rounded-3xl border border-slate-100 shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col animate-scale-up">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
               <div>
@@ -462,6 +589,49 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Mobile Number</label>
+                  <input
+                    type="tel"
+                    placeholder="e.g. +968 9123 4567"
+                    value={formData.mobileNumber}
+                    onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Landline Number</label>
+                  <input
+                    type="tel"
+                    placeholder="e.g. +968 24 123456"
+                    value={formData.landlineNumber}
+                    onChange={(e) => setFormData({ ...formData, landlineNumber: e.target.value })}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Email ID</label>
+                  <input
+                    type="email"
+                    placeholder="e.g. contact@company.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Address</label>
+                  <textarea
+                    rows={2}
+                    placeholder="e.g. Building, street, city"
+                    value={formData.address}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   Requirement
@@ -504,6 +674,7 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                     <option value="Qualified">Qualified</option>
                     <option value="Hot">Hot</option>
                     <option value="Follow-up">Follow-up</option>
+                    <option value="Converted">Converted</option>
                   </select>
                 </div>
               </div>
@@ -539,6 +710,17 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Remarks</label>
+                <textarea
+                  rows={2}
+                  placeholder="Add any additional notes..."
+                  value={formData.remarks}
+                  onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
+                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
+                />
+              </div>
+
               {/* Footer */}
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
                 <Button
@@ -570,6 +752,16 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={!!deletingLead}
+        title="Delete Lead"
+        description="Are you sure you want to delete this lead? This action cannot be undone. Any quotation already created from this lead will remain."
+        itemName={deletingLead ? `${deletingLead.clientName} (${deletingLead.id})` : undefined}
+        onConfirm={() => deletingLead && handleDeleteLead(deletingLead)}
+        onClose={() => setDeletingLead(null)}
+        loading={deletingLeadRequest}
+      />
     </div>
   );
 }

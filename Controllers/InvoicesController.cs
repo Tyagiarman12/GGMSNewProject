@@ -1,6 +1,7 @@
 using GGMSNEWPROJECT.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using System.Threading.Tasks;
 
 namespace GGMSNEWPROJECT.Controllers
@@ -32,8 +33,12 @@ namespace GGMSNEWPROJECT.Controllers
             public string CompanyId { get; set; } = "ggms-oman";
             public string Customer { get; set; } = string.Empty;
             public decimal Amount { get; set; }
+            public string InvoiceDate { get; set; } = string.Empty;
+            public string ReferenceNo { get; set; } = string.Empty;
+            public decimal ShipmentAmount { get; set; }
             public string Due { get; set; } = string.Empty;
             public string Status { get; set; } = "Open";
+            public string SalesType { get; set; } = "Credit";
             public string Salesperson { get; set; } = string.Empty;
             public decimal Discount { get; set; }
             public decimal Vat { get; set; }
@@ -45,6 +50,17 @@ namespace GGMSNEWPROJECT.Controllers
         [HttpPost]
         public async Task<IActionResult> CreateInvoice([FromBody] CreateInvoiceDto dto)
         {
+            if (!string.IsNullOrWhiteSpace(dto.InvoiceDate)
+                && !System.DateTime.TryParseExact(
+                    dto.InvoiceDate,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out _))
+            {
+                return BadRequest("Invoice date must be in yyyy-MM-dd format.");
+            }
+
             try
             {
                 // Generate a unique invoice ID like INV-3040
@@ -62,8 +78,14 @@ namespace GGMSNEWPROJECT.Controllers
                     CompanyId = string.IsNullOrWhiteSpace(dto.CompanyId) ? "ggms-oman" : dto.CompanyId,
                     Customer = dto.Customer ?? "General Customer",
                     Amount = dto.Amount,
+                    InvoiceDate = string.IsNullOrWhiteSpace(dto.InvoiceDate)
+                        ? System.DateTime.Now.ToString("yyyy-MM-dd")
+                        : dto.InvoiceDate,
+                    ReferenceNo = dto.ReferenceNo?.Trim() ?? string.Empty,
+                    ShipmentAmount = dto.ShipmentAmount,
                     Due = string.IsNullOrEmpty(dto.Due) ? System.DateTime.Now.AddDays(30).ToString("yyyy-MM-dd") : dto.Due,
                     Status = dto.Status ?? "Open",
+                    SalesType = string.IsNullOrWhiteSpace(dto.SalesType) ? "Credit" : dto.SalesType,
                     Salesperson = dto.Salesperson ?? "Commercial",
                     Discount = dto.Discount,
                     Vat = dto.Vat,
@@ -168,8 +190,11 @@ namespace GGMSNEWPROJECT.Controllers
                 Id = invoiceId,
                 Customer = quotation.Customer,
                 Amount = quotation.Amount,
+                InvoiceDate = System.DateTime.Now.ToString("yyyy-MM-dd"),
+                ReferenceNo = quotation.Id,
                 Due = System.DateTime.Now.AddDays(30).ToString("yyyy-MM-dd"),
                 Status = "Open",
+                SalesType = "Credit",
                 Salesperson = quotation.Salesperson,
                 Discount = quotation.Discount,
                 Vat = quotation.Vat,

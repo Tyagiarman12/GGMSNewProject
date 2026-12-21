@@ -2,7 +2,10 @@ using GGMSNEWPROJECT.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 
 namespace GGMSNEWPROJECT.Controllers
@@ -12,6 +15,15 @@ namespace GGMSNEWPROJECT.Controllers
     public class PurchaseOrdersController : ControllerBase
     {
         private readonly AppDbContext _context;
+
+        private sealed class PurchaseEnquiryLineTotal
+        {
+            public decimal? Amount { get; set; }
+            public decimal? VatAmt { get; set; }
+            public decimal? Qty { get; set; }
+            public decimal? Rate { get; set; }
+            public decimal? VatPct { get; set; }
+        }
 
         public PurchaseOrdersController(AppDbContext context)
         {
@@ -61,6 +73,8 @@ namespace GGMSNEWPROJECT.Controllers
             public decimal VatAmount { get; set; }
             public decimal GrossAmount { get; set; }
             public decimal DiscountAmount { get; set; }
+            public decimal DiscountValue { get; set; }
+            public string DiscountType { get; set; } = "Amount";
             public decimal NetAmount { get; set; }
             public string TermsAndConditions { get; set; } = string.Empty;
             public string Notes { get; set; } = string.Empty;
@@ -94,6 +108,8 @@ namespace GGMSNEWPROJECT.Controllers
                 VatAmount = dto.VatAmount,
                 GrossAmount = dto.GrossAmount,
                 DiscountAmount = dto.DiscountAmount,
+                DiscountValue = dto.DiscountValue,
+                DiscountType = dto.DiscountType,
                 NetAmount = dto.NetAmount,
                 TermsAndConditions = dto.TermsAndConditions,
                 Notes = dto.Notes,
@@ -126,10 +142,32 @@ namespace GGMSNEWPROJECT.Controllers
             var poNo = $"PO1_{count + 1}";
             var poId = $"PO-OM-{1000 + count + 1}";
 
-            // Calculate totals from items
-            decimal subtotal = enquiry.Amount;
-            decimal vat = enquiry.Vat;
+            var enquiryLines = JsonSerializer.Deserialize<List<PurchaseEnquiryLineTotal>>(
+                enquiry.ItemsJson,
+                new JsonSerializerOptions
+                {
+                    NumberHandling = JsonNumberHandling.AllowReadingFromString,
+                    PropertyNameCaseInsensitive = true
+                }) ?? new List<PurchaseEnquiryLineTotal>();
+            decimal subtotal = enquiryLines.Sum(line => line.Amount ?? ((line.Qty ?? 0) * (line.Rate ?? 0)));
+            decimal vat = enquiryLines.Sum(line =>
+            {
+                var lineAmount = line.Amount ?? ((line.Qty ?? 0) * (line.Rate ?? 0));
+                return line.VatAmt ?? (lineAmount * (line.VatPct ?? 5) / 100);
+            });
             decimal gross = subtotal + vat;
+            decimal net = enquiry.Amount + enquiry.Vat;
+            decimal discountAmount = Math.Max(subtotal - enquiry.Amount, 0);
+            string discountType = enquiry.DiscountType == "Percentage" ? "Percentage" : "Amount";
+            decimal discountValue = discountType == "Percentage"
+                ? enquiry.Discount
+                : enquiry.Discount > 0 ? enquiry.Discount : discountAmount;
+
+            if (enquiry.Discount == 0 && discountAmount > 0)
+            {
+                discountType = "Amount";
+                discountValue = discountAmount;
+            }
 
             var supplierObj = await _context.Suppliers.FirstOrDefaultAsync(s => s.Name == enquiry.SupplierName);
             string suppEmail = supplierObj?.Email ?? "";
@@ -145,10 +183,12 @@ namespace GGMSNEWPROJECT.Controllers
                 Remarks = enquiry.Remarks,
                 ItemsJson = enquiry.ItemsJson,
                 TotalAmount = subtotal,
-                VatAmount = vat,
+                VatAmount = enquiry.Vat,
                 GrossAmount = gross,
-                DiscountAmount = 0,
-                NetAmount = gross,
+                DiscountAmount = discountAmount,
+                DiscountValue = discountValue,
+                DiscountType = discountType,
+                NetAmount = net,
                 TermsAndConditions = enquiry.TermsAndConditions,
                 Notes = enquiry.Notes,
                 Status = "Issued",
@@ -191,6 +231,8 @@ namespace GGMSNEWPROJECT.Controllers
             po.VatAmount = dto.VatAmount;
             po.GrossAmount = dto.GrossAmount;
             po.DiscountAmount = dto.DiscountAmount;
+            po.DiscountValue = dto.DiscountValue;
+            po.DiscountType = dto.DiscountType;
             po.NetAmount = dto.NetAmount;
             po.TermsAndConditions = dto.TermsAndConditions;
             po.Notes = dto.Notes;

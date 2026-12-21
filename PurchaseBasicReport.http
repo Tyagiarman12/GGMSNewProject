@@ -1,0 +1,17 @@
+@baseUrl = http://localhost:5155
+
+### Search all purchase basic report records
+GET {{baseUrl}}/api/Reports/purchase/basic?companyId=ggms-oman&code=&tax=all&status=all&supplier=all&product=all&timeline=range&from=2026-01-01&to=2026-12-31
+Accept: application/json
+
+### Search purchase basic report records for one supplier
+GET {{baseUrl}}/api/Reports/purchase/basic?companyId=ggms-oman&code=&tax=all&status=all&supplier=Example%20Supplier&product=all&timeline=all&from=&to=
+Accept: application/json
+
+### Search purchase VAT report records for the full year
+GET {{baseUrl}}/api/Reports/purchase/vat?companyId=ggms-oman&from=2026-01-01&to=2026-12-31&vat=all&branch=all
+Accept: application/json
+
+### Search purchase details report records for the full year
+GET {{baseUrl}}/api/Reports/purchase/details?companyId=ggms-oman&code=&tax=all&status=all&supplier=all&product=all&timeline=range&from=2026-01-01&to=2026-12-31
+Accept: application/json

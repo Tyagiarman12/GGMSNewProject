@@ -1,3 +1,10 @@
+export const salesTypes: Array<{ value: string; label: string }> = [
+  { value: "Credit", label: "Credit Sales" },
+  { value: "Cash", label: "Cash Sales" },
+  { value: "Export", label: "Export Sales" },
+  { value: "Local", label: "Local Sales" }
+];
+
 export type WorkflowLead = {
   id: string;
   companyId: string;
@@ -33,47 +40,6 @@ export type WorkflowProject = {
   name: string;
   budget: number;
   status: "Running";
-};
-
-export type FinanceExpense = {
-  id: string;
-  companyId: string;
-  category: string;
-  project: string;
-  netAmount: number;
-  vatAmount: number;
-  totalAmount: number;
-  status: "Draft" | "Posted";
-};
-
-export type FinanceVatEntry = {
-  id: string;
-  expenseId: string;
-  type: "Purchase";
-  supplier: string;
-  netAmount: number;
-  vatAmount: number;
-  totalAmount: number;
-};
-
-export type FinanceInvoice = {
-  id: string;
-  companyId: string;
-  customer: string;
-  project: string;
-  subtotal: number;
-  vatAmount: number;
-  totalAmount: number;
-  status: "Draft" | "Sent" | "Paid";
-};
-
-export type FinancePayment = {
-  id: string;
-  invoiceId: string;
-  customer: string;
-  amount: number;
-  method: string;
-  reference: string;
 };
 
 export type ProductItem = {
@@ -119,6 +85,8 @@ export type PurchaseOrderRecord = {
   vatAmount: number;
   grossAmount: number;
   discountAmount: number;
+  discountValue?: number;
+  discountType?: "Percentage" | "Amount";
   netAmount: number;
   termsAndConditions: string;
   notes: string;

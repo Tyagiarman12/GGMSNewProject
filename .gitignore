@@ -236,5 +236,7 @@ _Pvt_Extensions
 # Local SQLite DB
 *.db
 *.dev.db
+*.db-shm
+*.db-wal
 
 

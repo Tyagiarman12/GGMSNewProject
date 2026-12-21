@@ -1,5 +1,6 @@
 using GGMSNEWPROJECT;
 using GGMSNEWPROJECT.Models;
+using GGMSNEWPROJECT.Repositories;
 using GGMSNEWPROJECT.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -31,6 +32,10 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<IBlobService, BlobService>();
 builder.Services.AddScoped<IVatScannerService, VatScannerService>();
+builder.Services.AddScoped<ISalesReportRepository, SalesReportRepository>();
+builder.Services.AddScoped<ISalesReportService, SalesReportService>();
+builder.Services.AddScoped<IPurchaseReportRepository, PurchaseReportRepository>();
+builder.Services.AddScoped<IPurchaseReportService, PurchaseReportService>();
 
 // 3. Add Controllers (API + View support for SPA proxy)
 builder.Services.AddControllersWithViews();
@@ -228,7 +233,30 @@ using (var scope = app.Services.CreateScope())
         AddColumnIfNotExists("CostCentres", "ProfitCentreCode", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfNotExists("ProfitCentres", "Creator", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfNotExists("Quotations", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
+        AddColumnIfNotExists(
+            "PurchaseEnquiries",
+            "Discount",
+            context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
+                ? "DECIMAL(18,3) NOT NULL DEFAULT 0"
+                : "TEXT NOT NULL DEFAULT '0'");
+        AddColumnIfNotExists("PurchaseEnquiries", "DiscountType", "TEXT NOT NULL DEFAULT 'Percentage'");
+        AddColumnIfNotExists(
+            "PurchaseOrders",
+            "DiscountValue",
+            context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
+                ? "DECIMAL(18,3) NOT NULL DEFAULT 0"
+                : "TEXT NOT NULL DEFAULT '0'");
+        AddColumnIfNotExists("PurchaseOrders", "DiscountType", "TEXT NOT NULL DEFAULT 'Amount'");
         AddColumnIfNotExists("Invoices", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
+        AddColumnIfNotExists("Invoices", "SalesType", "TEXT NOT NULL DEFAULT 'Credit'");
+        AddColumnIfNotExists("Invoices", "InvoiceDate", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Invoices", "ReferenceNo", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists(
+            "Invoices",
+            "ShipmentAmount",
+            context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
+                ? "DECIMAL(18,3) NOT NULL DEFAULT 0"
+                : "TEXT NOT NULL DEFAULT '0'");
         AddColumnIfNotExists("Bills", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
         AddColumnIfNotExists(
             "Bills",
@@ -245,6 +273,25 @@ using (var scope = app.Services.CreateScope())
         AddColumnIfNotExists("Assets", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
         AddColumnIfNotExists("Credentials", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
         AddColumnIfNotExists("TimelineEvents", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
+        AddColumnIfNotExists("Quotations", "DiscountType", "TEXT NOT NULL DEFAULT 'Percentage'");
+        AddColumnIfNotExists(
+            "Quotations",
+            "ShippingCost",
+            context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
+                ? "DECIMAL(18,2) NOT NULL DEFAULT 0"
+                : "TEXT NOT NULL DEFAULT '0'");
+        AddColumnIfNotExists(
+            "Quotations",
+            "TransportationCost",
+            context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
+                ? "DECIMAL(18,2) NOT NULL DEFAULT 0"
+                : "TEXT NOT NULL DEFAULT '0'");
+        AddColumnIfNotExists("Leads", "MobileNumber", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Leads", "LandlineNumber", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Leads", "Email", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Leads", "Address", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Leads", "Remarks", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Leads", "ConvertedQuotationId", "TEXT NOT NULL DEFAULT ''");
 
         try
         {

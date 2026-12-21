@@ -199,7 +199,7 @@ namespace GGMSNEWPROJECT.Controllers
             {
                 Id = companyId,
                 Name = dto.Name,
-                Country = dto.Country,
+                Country = dto.Country ?? "Oman",
                 CountryCode = dto.CountryCode,
                 Currency = dto.Currency,
                 CurrencyCode = dto.CurrencyCode,
