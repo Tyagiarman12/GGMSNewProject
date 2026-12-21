@@ -9,6 +9,8 @@ interface UniversalProductSearchProps {
   placeholder?: string;
   className?: string;
   dropdownDirection?: "bottom" | "top";
+  displayProductAs?: "name" | "barcode";
+  selectExactMatchOnEnter?: boolean;
 }
 
 export function UniversalProductSearch({
@@ -17,7 +19,9 @@ export function UniversalProductSearch({
   onSelectProduct,
   placeholder = "Search product by name, code, category...",
   className = "",
-  dropdownDirection = "bottom"
+  dropdownDirection = "bottom",
+  displayProductAs = "name",
+  selectExactMatchOnEnter = false
 }: UniversalProductSearchProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -84,6 +88,13 @@ export function UniversalProductSearch({
       e.preventDefault();
       if (focusedIndex >= 0 && focusedIndex < filteredProducts.length) {
         handleSelect(filteredProducts[focusedIndex]);
+      } else if (selectExactMatchOnEnter && searchTerm.trim()) {
+        const term = searchTerm.trim().toLowerCase();
+        const exactMatch = products.find((product) =>
+          String(product.id).toLowerCase() === term ||
+          String(product.barcode || "").toLowerCase() === term
+        );
+        if (exactMatch) handleSelect(exactMatch);
       }
     } else if (e.key === "Escape") {
       setIsOpen(false);
@@ -98,7 +109,9 @@ export function UniversalProductSearch({
         </div>
         <input
           type="text"
-          value={isOpen ? searchTerm : selectedProduct ? selectedProduct.name : searchTerm}
+          value={isOpen ? searchTerm : selectedProduct
+            ? displayProductAs === "barcode" ? selectedProduct.barcode || selectedProduct.id : selectedProduct.name
+            : searchTerm}
           onChange={(e) => {
             setSearchTerm(e.target.value);
             if (!isOpen) setIsOpen(true);
@@ -109,7 +122,9 @@ export function UniversalProductSearch({
             setSearchTerm("");
           }}
           onKeyDown={handleKeyDown}
-          placeholder={selectedProduct ? selectedProduct.name : placeholder}
+          placeholder={selectedProduct
+            ? displayProductAs === "barcode" ? selectedProduct.barcode || selectedProduct.id : selectedProduct.name
+            : placeholder}
           className="block w-full h-10 pl-9 pr-16 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 font-semibold outline-none hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all placeholder:text-slate-400"
         />
         <div className="absolute inset-y-0 right-0 pr-2 flex items-center gap-1">
@@ -157,33 +172,40 @@ export function UniversalProductSearch({
                       : "text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                    <div className="h-7 w-7 rounded-md bg-slate-100 flex items-center justify-center shrink-0 text-slate-500">
-                      <Package className="h-3.5 w-3.5" />
-                    </div>
-                    <div className="truncate">
-                      <div className="font-bold text-slate-800 truncate flex items-center gap-1.5">
-                        <span>{product.name}</span>
-                        {product.barcode && (
-                          <span className="text-[10px] font-mono font-normal text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                            {product.barcode}
+                  {displayProductAs === "barcode" ? (
+                    <span className="font-mono font-bold text-slate-800 truncate">
+                      {product.barcode || product.id}
+                    </span>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                        <div className="h-7 w-7 rounded-md bg-slate-100 flex items-center justify-center shrink-0 text-slate-500">
+                          <Package className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="truncate">
+                          <div className="font-bold text-slate-800 truncate flex items-center gap-1.5">
+                            <span>{product.name}</span>
+                            {product.barcode && (
+                              <span className="text-[10px] font-mono font-normal text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                                {product.barcode}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-2 font-medium">
+                            <span>{product.category || "General"}</span>
+                            <span>•</span>
+                            <span>Stock: {product.stock ?? 0} {product.uom || "pcs"}</span>
+                          </div>
+                        </div>
+                      </div>
+                      {isSelected && (
+                        <div className="text-right shrink-0">
+                          <span className="inline-flex items-center text-[10px] font-bold text-blue-600">
+                            <Check className="h-3 w-3 mr-0.5" /> Selected
                           </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-2 font-medium">
-                        <span>{product.category || "General"}</span>
-                        <span>•</span>
-                        <span>Stock: {product.stock ?? 0} {product.uom || "pcs"}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {isSelected && (
-                    <div className="text-right shrink-0">
-                      <span className="inline-flex items-center text-[10px] font-bold text-blue-600">
-                        <Check className="h-3 w-3 mr-0.5" /> Selected
-                      </span>
-                    </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               );
@@ -390,6 +412,8 @@ interface UniversalCustomerSearchProps {
   placeholder?: string;
   className?: string;
   dropdownDirection?: "bottom" | "top";
+  includeAllOption?: boolean;
+  allOptionLabel?: string;
 }
 
 export function UniversalCustomerSearch({
@@ -398,7 +422,9 @@ export function UniversalCustomerSearch({
   onSelectCustomer,
   placeholder = "Type or search customer name, ID, email...",
   className = "",
-  dropdownDirection = "bottom"
+  dropdownDirection = "bottom",
+  includeAllOption = false,
+  allOptionLabel = "All Customers"
 }: UniversalCustomerSearchProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -421,6 +447,8 @@ export function UniversalCustomerSearch({
       (c.industry && String(c.industry).toLowerCase().includes(term))
     );
   });
+  const optionOffset = includeAllOption ? 1 : 0;
+  const optionCount = filteredClients.length + optionOffset;
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -444,6 +472,12 @@ export function UniversalCustomerSearch({
     setSearchTerm("");
   };
 
+  const handleSelectAll = () => {
+    onSelectCustomer("", null);
+    setSearchTerm("");
+    setIsOpen(false);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!isOpen) {
       if (e.key === "ArrowDown" || e.key === "Enter") {
@@ -454,14 +488,16 @@ export function UniversalCustomerSearch({
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setFocusedIndex((prev) => (prev < filteredClients.length - 1 ? prev + 1 : 0));
+      setFocusedIndex((prev) => (prev < optionCount - 1 ? prev + 1 : 0));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setFocusedIndex((prev) => (prev > 0 ? prev - 1 : filteredClients.length - 1));
+      setFocusedIndex((prev) => (prev > 0 ? prev - 1 : optionCount - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (focusedIndex >= 0 && focusedIndex < filteredClients.length) {
-        handleSelect(filteredClients[focusedIndex]);
+      if (focusedIndex === 0 && includeAllOption) {
+        handleSelectAll();
+      } else if (focusedIndex >= optionOffset && focusedIndex < optionCount) {
+        handleSelect(filteredClients[focusedIndex - optionOffset]);
       }
     } else if (e.key === "Escape") {
       setIsOpen(false);
@@ -476,7 +512,7 @@ export function UniversalCustomerSearch({
         </div>
         <input
           type="text"
-          value={isOpen ? searchTerm : (selectedClient ? selectedClient.name : selectedCustomer)}
+          value={isOpen ? searchTerm : (selectedClient ? selectedClient.name : (includeAllOption && !selectedCustomer ? allOptionLabel : selectedCustomer))}
           onChange={(e) => {
             setSearchTerm(e.target.value);
             if (!isOpen) setIsOpen(true);
@@ -485,6 +521,7 @@ export function UniversalCustomerSearch({
           onFocus={() => {
             setIsOpen(true);
             setSearchTerm("");
+            setFocusedIndex(-1);
           }}
           onKeyDown={handleKeyDown}
           placeholder={selectedClient ? selectedClient.name : (selectedCustomer || placeholder)}
@@ -514,14 +551,32 @@ export function UniversalCustomerSearch({
       {/* Autocomplete Dropdown List */}
       {isOpen && (
         <div className={`absolute ${dropdownDirection === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5"} z-[9999] max-h-[220px] w-full overflow-y-scroll custom-dropdown-scroll rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xl animate-in fade-in duration-150`}>
+          {includeAllOption && (
+            <div
+              role="option"
+              aria-selected={!selectedCustomer}
+              onClick={handleSelectAll}
+              onMouseEnter={() => setFocusedIndex(0)}
+              className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-xs transition-colors ${
+                !selectedCustomer
+                  ? "bg-blue-50 text-blue-900 font-bold"
+                  : focusedIndex === 0
+                  ? "bg-slate-100 text-slate-900"
+                  : "text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <span className="font-bold">{allOptionLabel}</span>
+              {!selectedCustomer && <Check className="h-3 w-3 text-blue-600" />}
+            </div>
+          )}
           {filteredClients.length === 0 ? (
-            <div className="p-3 text-center text-xs font-semibold text-slate-400">
+            !includeAllOption && <div className="p-3 text-center text-xs font-semibold text-slate-400">
               No customers found matching "{searchTerm}"
             </div>
           ) : (
             filteredClients.map((client, idx) => {
               const isSelected = client.name === selectedCustomer || client.id === selectedCustomer;
-              const isFocused = idx === focusedIndex;
+              const isFocused = idx + optionOffset === focusedIndex;
               return (
                 <div
                   key={client.id || idx}

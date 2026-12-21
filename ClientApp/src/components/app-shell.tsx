@@ -49,6 +49,7 @@ export const navItems = [
   { id: "invoice-builder", name: "Invoice Builder", icon: ReceiptText, group: "Revenue" },
   { id: "sales-flow", name: "Sales Workflow", icon: ClipboardList, group: "Revenue" },
   { id: "purchase" as any, name: "Purchase", icon: ShoppingCart, group: "Revenue" },
+  { id: "reports" as any, name: "Reports", icon: ChartNoAxesCombined, group: "Revenue" },
   { id: "finance-entities", name: "Entities & Setup", icon: Building2, group: "Finance" },
   { id: "finance-flow", name: "Finance Flow", icon: CircleDollarSign, group: "Finance" },
   // { id: "finance-entities", name: "Entities & Setup", icon: Building2, group: "Finance" },
@@ -67,7 +68,7 @@ export const navItems = [
   { id: "payroll", name: "Payroll / WPS", icon: Landmark, group: "Admin" }
 ] as const;
 
-export type AppPage = (typeof navItems)[number]["id"] | "products" | "product-groups" | "uom-master" | "users" | "purchases" | "purchase-enquiry" | "purchase-orders" | "finance-entities" | "finance-ledgers" | "finance-entry-types" | "finance-cost-centres" | "finance-entries";
+export type AppPage = (typeof navItems)[number]["id"] | "products" | "product-groups" | "uom-master" | "users" | "purchases" | "purchase-enquiry" | "purchase-orders" | "finance-entities" | "finance-ledgers" | "finance-entry-types" | "finance-cost-centres" | "finance-entries" | "sales-reports" | "purchase-reports";
 
 export const pageToUrlMap: Record<string, string> = {
   "control-tower": "/command/control-tower",
@@ -93,6 +94,9 @@ export const pageToUrlMap: Record<string, string> = {
   "accounts": "/finance/accounts",
   "expenses": "/finance/expenses",
   "vat-scanner": "/finance/vat-scanner",
+  "reports": "/revenue/reports",
+  "sales-reports": "/revenue/reports/sales",
+  "purchase-reports": "/revenue/reports/purchase",
   "profitability": "/delivery/profitability",
   "client-room": "/delivery/client-room",
   "employees": "/delivery/employees",
@@ -122,6 +126,7 @@ export function getPageFromPath(pathname: string): AppPage | null {
   if (cleanPath === "/command") return "control-tower";
   if (cleanPath === "/revenue") return "clients";
   if (cleanPath === "/finance") return "finance-flow";
+  if (cleanPath === "/revenue/reports") return "sales-reports";
   if (cleanPath === "/delivery") return "profitability";
   if (cleanPath === "/operations") return "inventory";
   if (cleanPath === "/secure") return "credentials";
@@ -184,6 +189,7 @@ export function AppSidebar({
   const [isMasterOpen, setIsMasterOpen] = useState(false);
   const [isPurchaseOpen, setIsPurchaseOpen] = useState(false);
   const [isFinanceEntitiesOpen, setIsFinanceEntitiesOpen] = useState(false);
+  const [isReportsOpen, setIsReportsOpen] = useState(false);
 
   return (
     <aside className="sidebar-glow fixed inset-y-0 left-0 z-30 hidden w-80 border-r border-slate-800/60 text-white shadow-2xl shadow-slate-950/40 lg:block print:hidden">
@@ -337,6 +343,51 @@ export function AppSidebar({
                       </div>
                     );
                   }
+                  if (item.id === "reports") {
+                    const isSubActive = ["sales-reports", "purchase-reports"].includes(activePage);
+                    return (
+                      <div key={item.name} className="space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => setIsReportsOpen(!isReportsOpen)}
+                          className={cn(
+                            "group flex h-11 w-full items-center justify-between rounded-xl px-3.5 text-left text-sm font-medium text-slate-300 transition-all duration-200 hover:bg-white/10 hover:text-white",
+                            (isReportsOpen || isSubActive) && "bg-white/10 text-white font-semibold"
+                          )}
+                        >
+                          <div className="flex items-center gap-3">
+                            <item.icon className="h-4 w-4 text-slate-400 transition-colors group-hover:text-blue-300" />
+                            {item.name}
+                          </div>
+                          <ChevronDown className={cn("h-4 w-4 text-slate-400 transition-transform duration-200", isReportsOpen && "rotate-180")} />
+                        </button>
+                        {(isReportsOpen || isSubActive) && (
+                          <div className="pl-6 space-y-1 border-l border-white/15 ml-5 my-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setActivePage("sales-reports")}
+                              className={cn(
+                                "flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white",
+                                activePage === "sales-reports" && "bg-white text-slate-950 hover:bg-white hover:text-slate-950 font-bold shadow-md shadow-black/20"
+                              )}
+                            >
+                              Sales Reports
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActivePage("purchase-reports")}
+                              className={cn(
+                                "flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white",
+                                activePage === "purchase-reports" && "bg-white text-slate-950 hover:bg-white hover:text-slate-950 font-bold shadow-md shadow-black/20"
+                              )}
+                            >
+                              Purchase Reports
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
                   if (item.id === "purchase") {
                     const isSubActive = ["purchase-enquiry", "purchase-orders", "purchase"].includes(activePage);
                     return (
@@ -439,6 +490,15 @@ export function TopBar({
           </Button>
           <div className="invisible absolute left-0 top-12 z-50 max-h-[80vh] w-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 text-slate-800 opacity-0 shadow-2xl transition group-hover:visible group-hover:opacity-100">
             {navItems.map((item) => (
+              item.id === "reports" ? (
+                <div key={item.id} className="space-y-1 py-1">
+                  <div className="flex items-center gap-3 px-3 py-2 text-sm font-bold text-slate-700">
+                    <item.icon className="h-4 w-4" /> {item.name}
+                  </div>
+                  <button type="button" onClick={() => setActivePage("sales-reports")} className={cn("ml-7 flex w-[calc(100%-1.75rem)] items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50", activePage === "sales-reports" && "bg-blue-50 text-blue-700 font-bold")}>Sales Reports</button>
+                  <button type="button" onClick={() => setActivePage("purchase-reports")} className={cn("ml-7 flex w-[calc(100%-1.75rem)] items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50", activePage === "purchase-reports" && "bg-blue-50 text-blue-700 font-bold")}>Purchase Reports</button>
+                </div>
+              ) : (
               <button
                 key={item.id}
                 type="button"
@@ -448,6 +508,7 @@ export function TopBar({
                 <item.icon className="h-4 w-4" />
                 {item.name}
               </button>
+              )
             ))}
           </div>
         </div>

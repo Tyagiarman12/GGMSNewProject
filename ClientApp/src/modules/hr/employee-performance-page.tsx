@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../../lib/api";
 import {
   AlertTriangle,
-  Award,
   Calendar,
   CheckCircle2,
   Clock,
@@ -17,13 +16,12 @@ import {
   Trash2,
   User,
   X,
-  TrendingUp,
   LayoutGrid,
   ListFilter
 } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
+import { Card, CardContent } from "../../components/ui/card";
 import { Td, Th } from "../../components/ui/table";
 import { KpiCard } from "../../components/command-center";
 import { DataTable, SectionTitle } from "../../modules/shared/screen-kit";

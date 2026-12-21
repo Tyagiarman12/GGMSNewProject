@@ -110,6 +110,10 @@ namespace GGMSNEWPROJECT.Models
                 .HasForeignKey(cp => cp.ClientId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            modelBuilder.Entity<Invoice>()
+                .Property(invoice => invoice.SalesType)
+                .HasDefaultValue("Credit");
+
             // Seed Base Company
             modelBuilder.Entity<Company>().HasData(
                 new Company { Id = "ggms-oman", Name = "GGMS Global IT Solutions SPC", Country = "Oman", CountryCode = "OM", Currency = "OMR", CurrencyCode = "OMR", CurrencySymbol = "OMR", CurrencyDecimals = 3, DefaultVatRate = 5.0m, TaxNumber = "OM11023891", CrNumber = "CR-1049281", Branch = "Muscat Main HQ", Address = "Building 42, Street 19, Al Khuwair, Muscat, Sultanate of Oman", ContactNo = "+968 2449 0011", Email = "billing@ggms.om", Website = "https://www.ggms.om", Profit = 18420 }

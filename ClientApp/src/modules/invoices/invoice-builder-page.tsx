@@ -6,9 +6,11 @@ import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import type { Company } from "../../data/mock";
 import type { InvoiceLine, ProductItem, ProductGroupItem, UomItem } from "../../modules/shared/domain";
+import { salesTypes } from "../../modules/shared/domain";
 import { SectionTitle, ConfirmDeleteModal } from "../../modules/shared/screen-kit";
 import { apiFetch } from "../../lib/api";
 import { printDocument } from "../../lib/print-document";
+import { amountInWords } from "../../lib/amount-in-words";
 import {
   SearchableSelect,
   UniversalCustomerSearch,
@@ -34,30 +36,10 @@ import {
   AlertTriangle,
   Barcode,
   AlertCircle,
+  Layers,
+  Loader2,
+  CheckCircle2,
 } from "lucide-react";
-
-function amountInWords(amount: number, currency: string = "OMR"): string {
-  if (isNaN(amount) || amount <= 0) return "Zero " + currency + " Only";
-  const units = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
-  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
-
-  function convert(num: number): string {
-    if (num < 20) return units[num];
-    if (num < 100) return tens[Math.floor(num / 10)] + (num % 10 ? "-" + units[num % 10] : "");
-    if (num < 1000) return units[Math.floor(num / 100)] + " Hundred" + (num % 100 ? " " + convert(num % 100) : "");
-    if (num < 1000000) return convert(Math.floor(num / 1000)) + " Thousand" + (num % 1000 ? " " + convert(num % 1000) : "");
-    return convert(Math.floor(num / 1000000)) + " Million" + (num % 1000000 ? " " + convert(num % 1000000) : "");
-  }
-
-  const whole = Math.floor(amount);
-  const baisa = Math.round((amount - whole) * 1000);
-
-  let words = whole > 0 ? convert(whole) + " " + currency : "";
-  if (baisa > 0) {
-    words += (whole > 0 ? " and " : "") + convert(baisa) + " Baisa";
-  }
-  return (words || ("Zero " + currency)) + " Only";
-}
 
 export function InvoiceBuilderPage({
   activeCompany,
@@ -109,6 +91,7 @@ export function InvoiceBuilderPage({
   // Invoice footer states
   const [amountReceived, setAmountReceived] = useState("0.000");
   const [discountAmount, setDiscountAmount] = useState("0.000");
+  const [discountType, setDiscountType] = useState<"Percentage" | "Amount">("Amount");
 
   // Local builder lines state (representing the items currently in the invoice)
   interface BuilderLine {
@@ -160,6 +143,11 @@ export function InvoiceBuilderPage({
   const [newProductStock, setNewProductStock] = useState("");
   const [quickProductError, setQuickProductError] = useState("");
   const [quickProductErrorPopup, setQuickProductErrorPopup] = useState<string | null>(null);
+  const [isQuickGroupModalOpen, setIsQuickGroupModalOpen] = useState(false);
+  const [quickGroupName, setQuickGroupName] = useState("");
+  const [quickGroupVatPercentage, setQuickGroupVatPercentage] = useState<"5.0" | "0.0">("5.0");
+  const [quickGroupSubmitting, setQuickGroupSubmitting] = useState(false);
+  const [quickGroupError, setQuickGroupError] = useState("");
 
   const openQuickProductModal = () => {
     setNewProductName("");
@@ -182,6 +170,44 @@ export function InvoiceBuilderPage({
       setNewProductVatRate(vatDecimal);
     } else {
       setNewProductVatRate("");
+    }
+  };
+
+  const openQuickGroupModal = () => {
+    setQuickGroupName("");
+    setQuickGroupVatPercentage("5.0");
+    setQuickGroupError("");
+    setIsQuickGroupModalOpen(true);
+  };
+
+  const handleQuickAddProductGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickGroupName.trim()) {
+      setQuickGroupError("Product Group Name is required.");
+      return;
+    }
+
+    setQuickGroupSubmitting(true);
+    setQuickGroupError("");
+    try {
+      const newGroup = await apiFetch<ProductGroupItem>("api/ProductGroups", {
+        method: "POST",
+        body: JSON.stringify({
+          name: quickGroupName.trim(),
+          vatPercentage: parseFloat(quickGroupVatPercentage),
+          companyId: activeCompany.id
+        })
+      });
+
+      setProductGroups((currentGroups) => [newGroup, ...currentGroups.filter((group) => group.id !== newGroup.id)]);
+      setNewProductGroupId(String(newGroup.id));
+      setNewProductVatRate((newGroup.vatPercentage / 100).toString());
+      setIsQuickGroupModalOpen(false);
+    } catch (err: any) {
+      console.error("Error creating Product Group from invoice builder:", err);
+      setQuickGroupError(err?.message || "Failed to create Product Group.");
+    } finally {
+      setQuickGroupSubmitting(false);
     }
   };
 
@@ -260,7 +286,8 @@ export function InvoiceBuilderPage({
       setEmail(matchedQuote.email || "");
       setTelephone(matchedQuote.telephone || "");
       setSalesman(matchedQuote.salesperson || "");
-      setDiscountAmount(String((matchedQuote.discount || 0).toFixed(3)));
+      setDiscountAmount(String(matchedQuote.discount || 0));
+      setDiscountType(matchedQuote.discountType === "Amount" ? "Amount" : "Percentage");
       setRemarks(matchedQuote.remarks || "");
 
       // Load quotation lines
@@ -353,23 +380,6 @@ export function InvoiceBuilderPage({
       percent: `${pct}%`
     };
   }, [pickerRate, currentPickerProduct]);
-
-  // Sync barcode scanner field with product
-  const handleBarcodeLookup = () => {
-    if (!pickerBarcode.trim()) return;
-    const matchedProduct = products.find(
-      (p) => p.id.toLowerCase() === pickerBarcode.trim().toLowerCase() ||
-             (p.barcode && p.barcode.toLowerCase() === pickerBarcode.trim().toLowerCase())
-    );
-    if (matchedProduct) {
-      setSelectedProductId(matchedProduct.id);
-      setPickerRate(matchedProduct.sellPrice.toFixed(3));
-      setPickerVatPercent((matchedProduct.vatRate * 100).toFixed(3));
-      if (matchedProduct.uom) {
-        setPickerUom(matchedProduct.uom);
-      }
-    }
-  };
 
   // Sync product selection in description drop-down
   const handleProductChange = (pId: string) => {
@@ -507,9 +517,15 @@ export function InvoiceBuilderPage({
   const totalGrossAmt = builderLines.reduce((sum, l) => sum + l.grossAmt, 0);
 
   // Footer Totals calculations
-  const discountVal = parseFloat(discountAmount) || 0;
+  const discountInput = Math.max(0, parseFloat(discountAmount) || 0);
+  const requestedDiscount = discountType === "Percentage"
+    ? totalAmount * (discountInput / 100)
+    : discountInput;
+  const discountVal = Math.min(Math.max(requestedDiscount, 0), Math.max(totalAmount, 0));
   const grossAmount = Math.max(0, totalAmount - discountVal);
-  const taxAmount = totalVatAmt;
+  const taxAmount = totalAmount > 0
+    ? totalVatAmt * (grossAmount / totalAmount)
+    : totalVatAmt;
   const netAmount = grossAmount + taxAmount;
 
   const amtReceivedVal = parseFloat(amountReceived) || 0;
@@ -648,6 +664,9 @@ export function InvoiceBuilderPage({
       const payload = {
         companyId: activeCompany.id,
         customer,
+        salesType,
+        invoiceDate: salesDate,
+        referenceNo: quotationNo,
         amount: netAmount,
         due: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], // 30 days due
         status: balanceVal <= 0 ? "Paid" : "Open",
@@ -717,7 +736,7 @@ export function InvoiceBuilderPage({
       }))),
       amount: netAmount,
       vat: taxAmount,
-      discount: parseFloat(discountAmount) || 0,
+      discount: discountVal,
       isDraftPreview: true
     };
     setPostedInvoice(draftPreview);
@@ -732,6 +751,7 @@ export function InvoiceBuilderPage({
     setSalesman("");
     setRemarks("");
     setDiscountAmount("0.000");
+    setDiscountType("Amount");
     setAmountReceived("0.000");
     setEditingLineIdx(null);
     setPickerBarcode("");
@@ -795,12 +815,7 @@ export function InvoiceBuilderPage({
                   onChange={setSalesType}
                   ariaLabel="Sales type"
                   className="font-bold"
-                  options={[
-                    { value: "Credit", label: "Credit Sales" },
-                    { value: "Cash", label: "Cash Sales" },
-                    { value: "Export", label: "Export Sales" },
-                    { value: "Local", label: "Local Sales" }
-                  ]}
+                  options={salesTypes}
                 />
               </div>
 
@@ -1003,14 +1018,13 @@ export function InvoiceBuilderPage({
                       <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">
                         BarCode
                       </label>
-                      <input
-                        type="text"
-                        placeholder="Scan / type ID"
-                        value={pickerBarcode}
-                        onChange={(e) => setPickerBarcode(e.target.value)}
-                        onBlur={handleBarcodeLookup}
-                        onKeyDown={(e) => e.key === "Enter" && handleBarcodeLookup()}
-                        className="block w-full h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 font-mono font-bold outline-none hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all"
+                      <UniversalProductSearch
+                        products={products}
+                        selectedProductId={selectedProductId}
+                        onSelectProduct={(prod) => handleProductChange(prod?.id || "")}
+                        placeholder="Search / scan barcode..."
+                        displayProductAs="barcode"
+                        selectExactMatchOnEnter
                       />
                     </div>
                     <div className="sm:col-span-2">
@@ -1025,14 +1039,6 @@ export function InvoiceBuilderPage({
                             className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 transition"
                           >
                             <Plus className="h-3 w-3" /> Quick Add Product
-                          </button>
-                          <button
-                            type="button"
-                            title="Sync description with barcode lookup"
-                            onClick={handleBarcodeLookup}
-                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 transition"
-                          >
-                            <RotateCw className="h-3.5 w-3.5" /> Sync
                           </button>
                         </div>
                       </div>
@@ -1487,28 +1493,49 @@ export function InvoiceBuilderPage({
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center bg-white p-3.5 rounded-2xl border border-slate-100 shadow-2xs">
-                  <span className="text-slate-500 font-semibold">Discount Amount:</span>
-                  <div className="w-32">
-                    <input
-                      type="number"
-                      step="0.001"
-                      value={discountAmount}
-                      onChange={(e) => setDiscountAmount(e.target.value)}
-                      className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-800 font-mono font-bold text-right outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all"
-                    />
+                <div className="bg-white p-3.5 rounded-2xl border border-slate-100 shadow-2xs">
+                  <div className="flex justify-between items-center gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-500 font-semibold">Discount:</span>
+                      <select
+                        aria-label="Discount type"
+                        value={discountType}
+                        onChange={(e) => setDiscountType(e.target.value as "Percentage" | "Amount")}
+                        className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+                      >
+                        <option value="Amount">Amount</option>
+                        <option value="Percentage">%</option>
+                      </select>
+                    </div>
+                    <div className="relative w-24">
+                      <input
+                        type="number"
+                        min="0"
+                        max={discountType === "Percentage" ? 100 : Math.max(totalAmount, 0)}
+                        step={discountType === "Percentage" ? "0.1" : "0.001"}
+                        value={discountAmount}
+                        onChange={(e) => setDiscountAmount(e.target.value)}
+                        className="block w-full rounded-xl border border-slate-200 bg-slate-50 py-1 pl-2 pr-9 text-xs text-slate-800 font-mono font-bold text-right outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all"
+                      />
+                      <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[10px] font-bold text-slate-400">
+                        {discountType === "Percentage" ? "%" : activeCompany.currency || "OMR"}
+                      </span>
+                    </div>
                   </div>
+                  <p className="mt-1 text-right text-[10px] font-semibold text-slate-400">
+                    Applied discount: {discountVal.toFixed(3)} {activeCompany.currency || "OMR"}
+                  </p>
                 </div>
 
                 <div className="flex justify-between items-center bg-white p-3.5 rounded-2xl border border-slate-100 shadow-2xs">
-                  <span className="text-slate-500 font-semibold">Gross Amount (Pre-Tax):</span>
+                  <span className="text-slate-500 font-semibold">Taxable Amount (Pre-VAT):</span>
                   <span className="font-mono font-bold text-slate-800 text-sm">
                     {grossAmount.toFixed(3)} OMR
                   </span>
                 </div>
 
                 <div className="flex justify-between items-center bg-white p-3.5 rounded-2xl border border-slate-100 shadow-2xs">
-                  <span className="text-slate-500 font-semibold">Tax Amount (VAT 5%):</span>
+                  <span className="text-slate-500 font-semibold">VAT after discount:</span>
                   <span className="font-mono font-bold text-slate-800 text-sm">
                     {taxAmount.toFixed(3)} OMR
                   </span>
@@ -1957,8 +1984,17 @@ export function InvoiceBuilderPage({
                   vat += lineVat;
                 });
 
-                const discount = parseFloat(discountAmount) || postedInvoice.discount || 0;
-                const grandTotal = subtotal - discount + vat;
+                const discount = Math.min(
+                  Math.max(0, Number(postedInvoice.discount) || 0),
+                  Math.max(subtotal, 0)
+                );
+                const discountLabel = discountType === "Percentage"
+                  ? `${discountAmount || "0"}%`
+                  : `${discountAmount || "0"} ${currency}`;
+                const taxableAmount = Math.max(0, subtotal - discount);
+                const taxRatio = subtotal > 0 ? taxableAmount / subtotal : 1;
+                const discountedVat = vat * taxRatio;
+                const grandTotal = taxableAmount + discountedVat;
 
                 return (
                   <div className="space-y-4">
@@ -1986,8 +2022,11 @@ export function InvoiceBuilderPage({
                               const rate = parseFloat(line.unitPrice ?? line.rate) || 0;
                               const vatR = line.vatRate !== undefined ? parseFloat(line.vatRate) : (parseFloat(line.vatPercent) ? parseFloat(line.vatPercent) / 100 : 0.05);
                               const lineSub = qty * rate;
-                              const lineVat = lineSub * vatR;
-                              const total = lineSub + lineVat;
+                              const discountedLineSub = subtotal > 0
+                                ? lineSub * taxRatio
+                                : lineSub;
+                              const lineVat = lineSub * vatR * taxRatio;
+                              const total = discountedLineSub + lineVat;
                               const displayName = line.description || line.productName || line.itemName || line.name || "Service Item";
 
                               return (
@@ -2015,7 +2054,7 @@ export function InvoiceBuilderPage({
                               {printOption === "SalesInvoice" && (
                                 <>
                                   <td className="p-3 text-right border-r border-slate-200 font-mono font-bold">{subtotal.toFixed(3)}</td>
-                                  <td className="p-3 text-right border-r border-slate-200 font-mono font-bold">{vat.toFixed(3)}</td>
+                                  <td className="p-3 text-right border-r border-slate-200 font-mono font-bold">{discountedVat.toFixed(3)}</td>
                                   <td className="p-3 text-right font-mono font-bold text-slate-950">{grandTotal.toFixed(3)}</td>
                                 </>
                               )}
@@ -2042,16 +2081,20 @@ export function InvoiceBuilderPage({
                         {/* Totals Table */}
                         <div className="md:col-span-5 rounded-xl border border-slate-300 overflow-hidden text-xs divide-y divide-slate-200">
                           <div className="flex justify-between p-2.5 bg-white font-semibold">
-                            <span className="text-slate-600">Net Amount ({currency}):</span>
+                            <span className="text-slate-600">Subtotal ({currency}):</span>
                             <span className="font-mono font-bold text-slate-900">{subtotal.toFixed(3)}</span>
                           </div>
                           <div className="flex justify-between p-2.5 bg-white font-semibold">
-                            <span className="text-slate-600">VAT (5%):</span>
-                            <span className="font-mono font-bold text-slate-900">{vat.toFixed(3)}</span>
+                            <span className="text-slate-600">Discount ({discountLabel}):</span>
+                            <span className="font-mono font-bold text-slate-900">-{discount.toFixed(3)}</span>
                           </div>
                           <div className="flex justify-between p-2.5 bg-white font-semibold">
-                            <span className="text-slate-600">Discount ({currency}):</span>
-                            <span className="font-mono font-bold text-slate-900">{discount.toFixed(3)}</span>
+                            <span className="text-slate-600">Taxable Amount ({currency}):</span>
+                            <span className="font-mono font-bold text-slate-900">{taxableAmount.toFixed(3)}</span>
+                          </div>
+                          <div className="flex justify-between p-2.5 bg-white font-semibold">
+                            <span className="text-slate-600">VAT:</span>
+                            <span className="font-mono font-bold text-slate-900">{discountedVat.toFixed(3)}</span>
                           </div>
                           <div className="flex justify-between p-3 bg-slate-900 text-white font-black text-sm">
                             <span>Grand Total ({currency}):</span>
@@ -2206,9 +2249,20 @@ export function InvoiceBuilderPage({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-1">
-                    Product Group <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                      Product Group <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={openQuickGroupModal}
+                      aria-label="Add product group"
+                      title="Add Product Group"
+                      className="h-7 w-7 rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center transition"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
                   <SearchableSelect
                     required
                     value={newProductGroupId}
@@ -2342,6 +2396,86 @@ export function InvoiceBuilderPage({
                 </Button>
                 <Button type="submit" variant="primary" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-10 px-5 rounded-xl shadow-md shadow-emerald-500/20">
                   Save Product
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {isQuickGroupModalOpen && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 bg-slate-50/50">
+              <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <Layers className="h-5 w-5 text-blue-600" />
+                Add Product Group
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsQuickGroupModalOpen(false)}
+                disabled={quickGroupSubmitting}
+                className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleQuickAddProductGroup} className="p-6 space-y-4">
+              {quickGroupError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {quickGroupError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-1">
+                  Product Group Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. CCTV, Storage, Cable, Software"
+                  value={quickGroupName}
+                  onChange={(e) => setQuickGroupName(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500 focus:bg-white transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-1">
+                  VAT Percentage <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={quickGroupVatPercentage}
+                  onChange={(e) => setQuickGroupVatPercentage(e.target.value as "5.0" | "0.0")}
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                >
+                  <option value="5.0">5% VAT (Standard Rate)</option>
+                  <option value="0.0">0% VAT (Exempt / Zero-Rated)</option>
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1.5">
+                  Products linked to this group will automatically adopt this VAT percentage rate.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                <Button
+                  type="button"
+                  onClick={() => setIsQuickGroupModalOpen(false)}
+                  disabled={quickGroupSubmitting}
+                  className="h-10 px-4 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={quickGroupSubmitting}
+                  variant="primary"
+                  className="h-10 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl flex items-center gap-2 shadow-md shadow-blue-500/20"
+                >
+                  {quickGroupSubmitting
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : <CheckCircle2 className="h-4 w-4" />}
+                  Create Product Group
                 </Button>
               </div>
             </form>

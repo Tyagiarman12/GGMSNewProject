@@ -103,6 +103,9 @@ namespace GGMSNEWPROJECT.Controllers
             public string LastFollowUp { get; set; } = "Not sent";
             public string Salesperson { get; set; } = string.Empty;
             public decimal Discount { get; set; }
+            public string? DiscountType { get; set; }
+            public decimal ShippingCost { get; set; }
+            public decimal TransportationCost { get; set; }
             public string ItemsJson { get; set; } = "[]";
             public string Notes { get; set; } = string.Empty;
             public string TermsAndConditions { get; set; } = string.Empty;
@@ -111,6 +114,11 @@ namespace GGMSNEWPROJECT.Controllers
         [HttpPost]
         public async Task<IActionResult> CreateQuotation([FromBody] CreateQuotationDto dto)
         {
+            if (dto.DiscountType is not null && dto.DiscountType != "Percentage" && dto.DiscountType != "Amount")
+            {
+                return BadRequest(new { message = "Discount type must be Percentage or Amount." });
+            }
+
             // Generate a quotation ID like: QT-OM-2205
             var maxIdNum = 2204;
             var quotes = await _context.Quotations.ToListAsync();
@@ -133,12 +141,15 @@ namespace GGMSNEWPROJECT.Controllers
                 Customer = dto.Customer,
                 Title = dto.Title,
                 Amount = dto.Amount,
-                Vat = Math.Round(dto.Amount * 0.05m, 2), // 5% VAT rate
+                Vat = Math.Round(dto.Amount * 0.05m, 2, MidpointRounding.AwayFromZero), // 5% VAT rate
                 Status = dto.Status,
                 Expires = string.IsNullOrEmpty(dto.Expires) ? DateTime.Now.AddDays(30).ToString("yyyy-MM-dd") : dto.Expires,
                 LastFollowUp = string.IsNullOrEmpty(dto.LastFollowUp) ? "Not sent" : dto.LastFollowUp,
                 Salesperson = dto.Salesperson,
                 Discount = dto.Discount,
+                DiscountType = dto.DiscountType ?? "Percentage",
+                ShippingCost = dto.ShippingCost,
+                TransportationCost = dto.TransportationCost,
                 ItemsJson = dto.ItemsJson,
                 Notes = dto.Notes,
                 TermsAndConditions = dto.TermsAndConditions
@@ -159,6 +170,11 @@ namespace GGMSNEWPROJECT.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateQuotation(string id, [FromBody] CreateQuotationDto dto)
         {
+            if (dto.DiscountType is not null && dto.DiscountType != "Percentage" && dto.DiscountType != "Amount")
+            {
+                return BadRequest(new { message = "Discount type must be Percentage or Amount." });
+            }
+
             var quotation = await _context.Quotations.FindAsync(id);
             if (quotation == null)
             {
@@ -168,12 +184,18 @@ namespace GGMSNEWPROJECT.Controllers
             quotation.Customer = dto.Customer;
             quotation.Title = dto.Title;
             quotation.Amount = dto.Amount;
-            quotation.Vat = Math.Round(dto.Amount * 0.05m, 2);
+            quotation.Vat = Math.Round(dto.Amount * 0.05m, 2, MidpointRounding.AwayFromZero);
             quotation.Status = dto.Status;
             quotation.Expires = string.IsNullOrEmpty(dto.Expires) ? DateTime.Now.AddDays(30).ToString("yyyy-MM-dd") : dto.Expires;
             quotation.LastFollowUp = dto.LastFollowUp;
             quotation.Salesperson = dto.Salesperson;
             quotation.Discount = dto.Discount;
+            if (dto.DiscountType is not null)
+            {
+                quotation.DiscountType = dto.DiscountType;
+            }
+            quotation.ShippingCost = dto.ShippingCost;
+            quotation.TransportationCost = dto.TransportationCost;
             quotation.ItemsJson = dto.ItemsJson;
             quotation.Notes = dto.Notes;
             quotation.TermsAndConditions = dto.TermsAndConditions;

@@ -977,9 +977,9 @@ namespace GGMSNEWPROJECT.Migrations
                             AssigneeId = "EMP-001",
                             AssigneeName = "Abdullah",
                             CompanyId = "ggms-oman",
-                            CreatedAt = new DateTime(2026, 11, 22, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4250),
+                            CreatedAt = new DateTime(2026, 12, 11, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3820),
                             Description = "Setup outbound rules & VPN user access for KLEEV project site.",
-                            DueDate = new DateTime(2026, 11, 27, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4250),
+                            DueDate = new DateTime(2026, 12, 16, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3830),
                             EstimatedHours = 6m,
                             LoggedHours = 4m,
                             Priority = "High",
@@ -994,10 +994,10 @@ namespace GGMSNEWPROJECT.Migrations
                             AssigneeId = "EMP-001",
                             AssigneeName = "Abdullah",
                             CompanyId = "ggms-oman",
-                            CompletedAt = new DateTime(2026, 11, 24, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4260),
-                            CreatedAt = new DateTime(2026, 11, 20, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4260),
+                            CompletedAt = new DateTime(2026, 12, 13, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3840),
+                            CreatedAt = new DateTime(2026, 12, 9, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3840),
                             Description = "Conduct physical cabling check and test NVR channel feeds at Barka Poultry.",
-                            DueDate = new DateTime(2026, 11, 24, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4260),
+                            DueDate = new DateTime(2026, 12, 13, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3840),
                             EstimatedHours = 4m,
                             LoggedHours = 4m,
                             Priority = "Medium",
@@ -1012,9 +1012,9 @@ namespace GGMSNEWPROJECT.Migrations
                             AssigneeId = "EMP-002",
                             AssigneeName = "Rizwan",
                             CompanyId = "ggms-oman",
-                            CreatedAt = new DateTime(2026, 11, 23, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4270),
+                            CreatedAt = new DateTime(2026, 12, 12, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3850),
                             Description = "Draft project timeline gantt chart & resource allocation for Timberworks project.",
-                            DueDate = new DateTime(2026, 11, 26, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4270),
+                            DueDate = new DateTime(2026, 12, 15, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3850),
                             EstimatedHours = 8m,
                             LoggedHours = 5m,
                             Priority = "Urgent",
@@ -1029,9 +1029,9 @@ namespace GGMSNEWPROJECT.Migrations
                             AssigneeId = "EMP-003",
                             AssigneeName = "Sales Team",
                             CompanyId = "ggms-oman",
-                            CreatedAt = new DateTime(2026, 11, 24, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4280),
+                            CreatedAt = new DateTime(2026, 12, 13, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3860),
                             Description = "Call OneRoad Group procurement manager for AMC proposal feedback.",
-                            DueDate = new DateTime(2026, 11, 28, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4280),
+                            DueDate = new DateTime(2026, 12, 17, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3860),
                             EstimatedHours = 3m,
                             LoggedHours = 0m,
                             Priority = "High",
@@ -1046,9 +1046,9 @@ namespace GGMSNEWPROJECT.Migrations
                             AssigneeId = "EMP-004",
                             AssigneeName = "Accounts",
                             CompanyId = "ggms-oman",
-                            CreatedAt = new DateTime(2026, 11, 21, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4280),
+                            CreatedAt = new DateTime(2026, 12, 10, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3870),
                             Description = "Perform bank statement matching against overdue customer payments.",
-                            DueDate = new DateTime(2026, 11, 27, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4290),
+                            DueDate = new DateTime(2026, 12, 16, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3870),
                             EstimatedHours = 5m,
                             LoggedHours = 4m,
                             Priority = "Medium",
@@ -1063,9 +1063,9 @@ namespace GGMSNEWPROJECT.Migrations
                             AssigneeId = "EMP-005",
                             AssigneeName = "Project Coordinator",
                             CompanyId = "ggms-oman",
-                            CreatedAt = new DateTime(2026, 11, 24, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4290),
+                            CreatedAt = new DateTime(2026, 12, 13, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3880),
                             Description = "Provision 25 user licenses and sync domain MX records for Al Reem.",
-                            DueDate = new DateTime(2026, 11, 29, 9, 14, 18, 918, DateTimeKind.Utc).AddTicks(4290),
+                            DueDate = new DateTime(2026, 12, 18, 9, 49, 51, 996, DateTimeKind.Utc).AddTicks(3880),
                             EstimatedHours = 4m,
                             LoggedHours = 0m,
                             Priority = "Low",
@@ -1237,6 +1237,11 @@ namespace GGMSNEWPROJECT.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SalesType")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Credit");
+
                     b.Property<string>("Salesperson")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1267,6 +1272,7 @@ namespace GGMSNEWPROJECT.Migrations
                             Due = "2026-06-18",
                             ItemsJson = "[]",
                             Notes = "",
+                            SalesType = "Credit",
                             Salesperson = "",
                             Status = "Overdue",
                             TermsAndConditions = "",
@@ -1282,6 +1288,7 @@ namespace GGMSNEWPROJECT.Migrations
                             Due = "2026-06-25",
                             ItemsJson = "[]",
                             Notes = "",
+                            SalesType = "Credit",
                             Salesperson = "",
                             Status = "Due",
                             TermsAndConditions = "",
@@ -1297,6 +1304,7 @@ namespace GGMSNEWPROJECT.Migrations
                             Due = "2026-07-05",
                             ItemsJson = "[]",
                             Notes = "",
+                            SalesType = "Credit",
                             Salesperson = "",
                             Status = "Open",
                             TermsAndConditions = "",
@@ -1408,6 +1416,10 @@ namespace GGMSNEWPROJECT.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ClientName")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1420,11 +1432,31 @@ namespace GGMSNEWPROJECT.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ConvertedQuotationId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LandlineNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MobileNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("NextFollowUp")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Remarks")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -1447,11 +1479,17 @@ namespace GGMSNEWPROJECT.Migrations
                         new
                         {
                             Id = "LEAD-OM-101",
+                            Address = "",
                             ClientName = "KLEEV",
                             CompanyId = "ggms-oman",
                             Contact = "Operations Manager",
+                            ConvertedQuotationId = "",
+                            Email = "",
+                            LandlineNumber = "",
+                            MobileNumber = "",
                             NextFollowUp = "Today",
                             Owner = "Sales",
+                            Remarks = "",
                             Requirement = "Firewall renewal and IT AMC",
                             Status = "Hot",
                             Value = 9800m
@@ -1459,11 +1497,17 @@ namespace GGMSNEWPROJECT.Migrations
                         new
                         {
                             Id = "LEAD-OM-102",
+                            Address = "",
                             ClientName = "Barka Poultry",
                             CompanyId = "ggms-oman",
                             Contact = "Maintenance Head",
+                            ConvertedQuotationId = "",
+                            Email = "",
+                            LandlineNumber = "",
+                            MobileNumber = "",
                             NextFollowUp = "Tomorrow",
                             Owner = "Manager",
+                            Remarks = "",
                             Requirement = "Server & Firewall Setup",
                             Status = "Qualified",
                             Value = 8500m
@@ -1471,11 +1515,17 @@ namespace GGMSNEWPROJECT.Migrations
                         new
                         {
                             Id = "LEAD-OM-103",
+                            Address = "",
                             ClientName = "Timberworks",
                             CompanyId = "ggms-oman",
                             Contact = "Plant Admin",
+                            ConvertedQuotationId = "",
+                            Email = "",
+                            LandlineNumber = "",
+                            MobileNumber = "",
                             NextFollowUp = "Overdue",
                             Owner = "Sales",
+                            Remarks = "",
                             Requirement = "CCTV AMC Support",
                             Status = "Follow-up",
                             Value = 4200m
@@ -1483,11 +1533,17 @@ namespace GGMSNEWPROJECT.Migrations
                         new
                         {
                             Id = "LEAD-OM-104",
+                            Address = "",
                             ClientName = "Al Badea National",
                             CompanyId = "ggms-oman",
                             Contact = "Projects Director",
+                            ConvertedQuotationId = "",
+                            Email = "",
+                            LandlineNumber = "",
+                            MobileNumber = "",
                             NextFollowUp = "2026-06-18",
                             Owner = "Engineer",
+                            Remarks = "",
                             Requirement = "Access point upgrade",
                             Status = "New",
                             Value = 2600m
@@ -1815,6 +1871,13 @@ namespace GGMSNEWPROJECT.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal>("Discount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscountType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ItemsJson")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1869,6 +1932,13 @@ namespace GGMSNEWPROJECT.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscountType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("DiscountValue")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("GrossAmount")
@@ -1947,6 +2017,10 @@ namespace GGMSNEWPROJECT.Migrations
                     b.Property<decimal>("Discount")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DiscountType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Expires")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1967,6 +2041,9 @@ namespace GGMSNEWPROJECT.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal>("ShippingCost")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1977,6 +2054,9 @@ namespace GGMSNEWPROJECT.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("TransportationCost")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("Vat")
@@ -1994,14 +2074,17 @@ namespace GGMSNEWPROJECT.Migrations
                             CompanyId = "ggms-oman",
                             Customer = "KLEEV",
                             Discount = 0m,
+                            DiscountType = "Percentage",
                             Expires = "2026-06-28",
                             ItemsJson = "[]",
                             LastFollowUp = "1 day ago",
                             Notes = "",
                             Salesperson = "",
+                            ShippingCost = 0m,
                             Status = "Sent",
                             TermsAndConditions = "",
                             Title = "IT AMC",
+                            TransportationCost = 0m,
                             Vat = 490m
                         },
                         new
@@ -2011,14 +2094,17 @@ namespace GGMSNEWPROJECT.Migrations
                             CompanyId = "ggms-oman",
                             Customer = "Barka Poultry",
                             Discount = 0m,
+                            DiscountType = "Percentage",
                             Expires = "2026-07-05",
                             ItemsJson = "[]",
                             LastFollowUp = "Today",
                             Notes = "",
                             Salesperson = "",
+                            ShippingCost = 0m,
                             Status = "Approved",
                             TermsAndConditions = "",
                             Title = "Server & Firewall Setup",
+                            TransportationCost = 0m,
                             Vat = 425m
                         },
                         new
@@ -2028,14 +2114,17 @@ namespace GGMSNEWPROJECT.Migrations
                             CompanyId = "ggms-oman",
                             Customer = "Timberworks",
                             Discount = 0m,
+                            DiscountType = "Percentage",
                             Expires = "2026-06-08",
                             ItemsJson = "[]",
                             LastFollowUp = "6 days ago",
                             Notes = "",
                             Salesperson = "",
+                            ShippingCost = 0m,
                             Status = "Expired",
                             TermsAndConditions = "",
                             Title = "CCTV AMC Support",
+                            TransportationCost = 0m,
                             Vat = 210m
                         },
                         new
@@ -2045,14 +2134,17 @@ namespace GGMSNEWPROJECT.Migrations
                             CompanyId = "ggms-oman",
                             Customer = "KLEEV",
                             Discount = 0m,
+                            DiscountType = "Percentage",
                             Expires = "2026-07-12",
                             ItemsJson = "[]",
                             LastFollowUp = "Not sent",
                             Notes = "",
                             Salesperson = "",
+                            ShippingCost = 0m,
                             Status = "Draft",
                             TermsAndConditions = "",
                             Title = "Microsoft 365 migration",
+                            TransportationCost = 0m,
                             Vat = 155m
                         });
                 });
@@ -2300,28 +2392,28 @@ namespace GGMSNEWPROJECT.Migrations
                             Id = 1,
                             CompanyId = "ggms-oman",
                             Message = "AI identified 3 low-margin jobs needing review.",
-                            Timestamp = new DateTime(2026, 11, 24, 14, 44, 18, 918, DateTimeKind.Local).AddTicks(4120)
+                            Timestamp = new DateTime(2026, 12, 13, 15, 19, 51, 996, DateTimeKind.Local).AddTicks(3620)
                         },
                         new
                         {
                             Id = 2,
                             CompanyId = "ggms-oman",
                             Message = "KLEEV firewall renewal is due within 15 days.",
-                            Timestamp = new DateTime(2026, 11, 25, 2, 44, 18, 918, DateTimeKind.Local).AddTicks(4190)
+                            Timestamp = new DateTime(2026, 12, 14, 3, 19, 51, 996, DateTimeKind.Local).AddTicks(3720)
                         },
                         new
                         {
                             Id = 3,
                             CompanyId = "ggms-oman",
                             Message = "Accounts marked 8 invoices as overdue.",
-                            Timestamp = new DateTime(2026, 11, 25, 10, 44, 18, 918, DateTimeKind.Local).AddTicks(4190)
+                            Timestamp = new DateTime(2026, 12, 14, 11, 19, 51, 996, DateTimeKind.Local).AddTicks(3730)
                         },
                         new
                         {
                             Id = 4,
                             CompanyId = "ggms-oman",
                             Message = "Engineer uploaded site photos for CCTV AMC visit.",
-                            Timestamp = new DateTime(2026, 11, 25, 13, 44, 18, 918, DateTimeKind.Local).AddTicks(4200)
+                            Timestamp = new DateTime(2026, 12, 14, 14, 19, 51, 996, DateTimeKind.Local).AddTicks(3740)
                         });
                 });
 
@@ -2441,7 +2533,7 @@ namespace GGMSNEWPROJECT.Migrations
                             Id = 1,
                             AllowedCompanyIds = "ggms-oman,ggms-uae",
                             CompanyId = "ggms-oman",
-                            CreatedAt = new DateTime(2026, 11, 25, 14, 44, 18, 918, DateTimeKind.Local).AddTicks(4340),
+                            CreatedAt = new DateTime(2026, 12, 14, 15, 19, 51, 996, DateTimeKind.Local).AddTicks(3950),
                             Email = "md@ggms.ai",
                             IsActive = true,
                             Name = "",
@@ -2453,7 +2545,7 @@ namespace GGMSNEWPROJECT.Migrations
                             Id = 2,
                             AllowedCompanyIds = "ggms-oman,ggms-uae",
                             CompanyId = "ggms-oman",
-                            CreatedAt = new DateTime(2026, 11, 25, 14, 44, 18, 918, DateTimeKind.Local).AddTicks(4350),
+                            CreatedAt = new DateTime(2026, 12, 14, 15, 19, 51, 996, DateTimeKind.Local).AddTicks(3970),
                             Email = "user@ggms.ai",
                             IsActive = true,
                             Name = "",

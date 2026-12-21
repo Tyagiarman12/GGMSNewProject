@@ -145,8 +145,30 @@ textarea {
     visibility: hidden !important;
   }
 
+  html:has(#purchase-order-print),
+  body:has(#purchase-order-print),
+  #root:has(#purchase-order-print),
+  .premium-surface:has(#purchase-order-print) {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  body:has(#purchase-order-print) *:not(:has(#purchase-order-print)):not(#purchase-order-print):not(#purchase-order-print *) {
+    display: none !important;
+  }
+
   #voucher-print-document,
   #voucher-print-document * {
+    visibility: visible !important;
+  }
+
+  #purchase-enquiry-print,
+  #purchase-enquiry-print * {
+    visibility: visible !important;
+  }
+
+  #purchase-order-print,
+  #purchase-order-print * {
     visibility: visible !important;
   }
 
@@ -164,6 +186,156 @@ textarea {
     font-size: 9pt;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  #purchase-enquiry-print {
+    position: fixed !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    color: #111827 !important;
+    font-size: 8pt !important;
+    line-height: 1.25 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  #purchase-enquiry-print > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 3mm !important;
+  }
+
+  #purchase-enquiry-print .rfq-print-header {
+    margin-bottom: 0 !important;
+    padding-bottom: 3mm !important;
+  }
+
+  #purchase-enquiry-print .rfq-print-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #purchase-enquiry-print .rfq-print-table {
+    table-layout: fixed;
+    font-size: 7pt !important;
+  }
+
+  #purchase-enquiry-print .rfq-print-table th,
+  #purchase-enquiry-print .rfq-print-table td {
+    padding: 1.5mm 1mm !important;
+    overflow-wrap: anywhere;
+  }
+
+  #purchase-enquiry-print .rfq-print-table thead {
+    display: table-header-group;
+  }
+
+  #purchase-enquiry-print .rfq-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #purchase-enquiry-print .rfq-print-summary {
+    grid-template-columns: 1.15fr 0.85fr !important;
+    gap: 4mm !important;
+    padding-top: 0 !important;
+  }
+
+  #purchase-enquiry-print .rfq-print-signatures {
+    margin-top: 0 !important;
+    padding-top: 4mm !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #purchase-enquiry-print .rfq-print-signatures .h-10 {
+    height: 8mm !important;
+  }
+
+  .po-print-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: contents !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  #purchase-order-print {
+    position: fixed !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    color: #111827 !important;
+    font-size: 8pt !important;
+    line-height: 1.25 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  #purchase-order-print > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 3mm !important;
+  }
+
+  #purchase-order-print .po-print-header {
+    margin-bottom: 0 !important;
+    padding-bottom: 3mm !important;
+  }
+
+  #purchase-order-print .po-print-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #purchase-order-print .po-print-table {
+    table-layout: fixed;
+    font-size: 7pt !important;
+  }
+
+  #purchase-order-print .po-print-table th,
+  #purchase-order-print .po-print-table td {
+    padding: 1.5mm 1mm !important;
+    overflow-wrap: anywhere;
+  }
+
+  #purchase-order-print .po-print-table thead {
+    display: table-header-group;
+  }
+
+  #purchase-order-print .po-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #purchase-order-print .po-print-summary {
+    grid-template-columns: 1.15fr 0.85fr !important;
+    gap: 4mm !important;
+    padding-top: 0 !important;
+  }
+
+  #purchase-order-print .po-print-signatures {
+    margin-top: 0 !important;
+    padding-top: 4mm !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #purchase-order-print .po-print-signatures .h-10 {
+    height: 8mm !important;
   }
 
   .print-document-card {
@@ -383,5 +555,60 @@ textarea {
 
   .voucher-print-footer div {
     color: #397c91;
+  }
+
+  .purchase-report-print-area,
+  .purchase-report-print-area * {
+    visibility: visible !important;
+  }
+
+  .purchase-report-print-area {
+    position: fixed !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    padding: 8mm !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  .purchase-report-print-area > div {
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .purchase-report-print-area [class*="overflow-x-auto"] {
+    overflow: visible !important;
+  }
+
+  .purchase-report-print-area table {
+    width: 100% !important;
+    table-layout: auto !important;
+    font-size: 7pt !important;
+  }
+
+  .purchase-report-print-area th,
+  .purchase-report-print-area td {
+    padding: 1.5mm 1mm !important;
+    color: #111 !important;
+    border: 1px solid #777 !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  .purchase-report-print-area th {
+    background: #e5e7eb !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .purchase-report-print-area a {
+    color: #111 !important;
+    text-decoration: none !important;
+  }
+
+  .purchase-report-print-area tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

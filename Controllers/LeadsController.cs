@@ -88,6 +88,11 @@ namespace GGMSNEWPROJECT.Controllers
         {
             public string ClientName { get; set; } = string.Empty;
             public string Contact { get; set; } = string.Empty;
+            public string MobileNumber { get; set; } = string.Empty;
+            public string LandlineNumber { get; set; } = string.Empty;
+            public string Email { get; set; } = string.Empty;
+            public string Address { get; set; } = string.Empty;
+            public string Remarks { get; set; } = string.Empty;
             public string Requirement { get; set; } = string.Empty;
             public decimal Value { get; set; }
             public string Status { get; set; } = "New";
@@ -101,9 +106,14 @@ namespace GGMSNEWPROJECT.Controllers
             var lead = new Lead
             {
                 Id = $"LEAD-OM-{Guid.NewGuid().ToString().Substring(0, 4).ToUpper()}",
-                CompanyId = "ggms-oman",
+                CompanyId = _context.CurrentCompanyId,
                 ClientName = dto.ClientName,
                 Contact = dto.Contact,
+                MobileNumber = dto.MobileNumber,
+                LandlineNumber = dto.LandlineNumber,
+                Email = dto.Email,
+                Address = dto.Address,
+                Remarks = dto.Remarks,
                 Requirement = dto.Requirement,
                 Value = dto.Value,
                 Status = dto.Status,
@@ -115,6 +125,7 @@ namespace GGMSNEWPROJECT.Controllers
             
             _context.TimelineEvents.Add(new TimelineEvent
             {
+                CompanyId = lead.CompanyId,
                 Timestamp = DateTime.Now,
                 Message = $"Sales registered new Lead: {lead.ClientName} ({lead.Value} OMR)"
             });
@@ -134,6 +145,11 @@ namespace GGMSNEWPROJECT.Controllers
 
             lead.ClientName = dto.ClientName;
             lead.Contact = dto.Contact;
+            lead.MobileNumber = dto.MobileNumber;
+            lead.LandlineNumber = dto.LandlineNumber;
+            lead.Email = dto.Email;
+            lead.Address = dto.Address;
+            lead.Remarks = dto.Remarks;
             lead.Requirement = dto.Requirement;
             lead.Value = dto.Value;
             lead.Status = dto.Status;
@@ -166,6 +182,104 @@ namespace GGMSNEWPROJECT.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(lead);
+        }
+
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteLead(string id)
+        {
+            var lead = await _context.Leads.FindAsync(id);
+            if (lead == null || (_context.CurrentCompanyId != "all" && lead.CompanyId != _context.CurrentCompanyId))
+            {
+                return NotFound(new { message = $"Lead {id} not found" });
+            }
+
+            _context.Leads.Remove(lead);
+            _context.TimelineEvents.Add(new TimelineEvent
+            {
+                CompanyId = lead.CompanyId,
+                Timestamp = DateTime.Now,
+                Message = $"Deleted Lead: {lead.ClientName} ({lead.Id})"
+            });
+
+            await _context.SaveChangesAsync();
+            return Ok(new { message = "Lead deleted successfully" });
+        }
+
+        [HttpPost("{id}/convert-to-quotation")]
+        public async Task<IActionResult> ConvertToQuotation(string id)
+        {
+            var lead = await _context.Leads.FindAsync(id);
+            if (lead == null || (_context.CurrentCompanyId != "all" && lead.CompanyId != _context.CurrentCompanyId))
+            {
+                return NotFound(new { message = $"Lead {id} not found" });
+            }
+
+            if (!string.IsNullOrWhiteSpace(lead.ConvertedQuotationId))
+            {
+                var existingQuotation = await _context.Quotations.FindAsync(lead.ConvertedQuotationId);
+                if (existingQuotation != null)
+                {
+                    return Ok(existingQuotation);
+                }
+            }
+
+            var quotes = await _context.Quotations.ToListAsync();
+            var maxIdNum = 2204;
+            foreach (var quotation in quotes)
+            {
+                if (quotation.Id.StartsWith("QT-OM-") && int.TryParse(quotation.Id.Substring(6), out var number))
+                {
+                    maxIdNum = Math.Max(maxIdNum, number);
+                }
+            }
+
+            var quoteId = $"QT-OM-{maxIdNum + 1}";
+            var title = string.IsNullOrWhiteSpace(lead.Requirement)
+                ? $"Quotation for {lead.ClientName}"
+                : lead.Requirement;
+            var vat = Math.Round(lead.Value * 0.05m, 2);
+            var quotationToCreate = new Quotation
+            {
+                Id = quoteId,
+                CompanyId = lead.CompanyId,
+                Customer = lead.ClientName,
+                Title = title,
+                Amount = lead.Value,
+                Vat = vat,
+                Status = "Draft",
+                Expires = DateTime.Now.AddDays(30).ToString("yyyy-MM-dd"),
+                LastFollowUp = "Not sent",
+                Salesperson = lead.Owner,
+                Notes = lead.Remarks,
+                ItemsJson = System.Text.Json.JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        slNo = 1,
+                        description = title,
+                        qty = 1,
+                        uom = "job",
+                        rate = lead.Value,
+                        amount = lead.Value,
+                        vatPercent = 5.0m,
+                        vatAmt = vat,
+                        grossAmt = lead.Value + vat
+                    }
+                })
+            };
+
+            lead.ConvertedQuotationId = quotationToCreate.Id;
+            lead.Status = "Converted";
+            _context.Quotations.Add(quotationToCreate);
+            _context.TimelineEvents.Add(new TimelineEvent
+            {
+                CompanyId = lead.CompanyId,
+                Timestamp = DateTime.Now,
+                Message = $"Converted lead {lead.ClientName} to Quotation {quotationToCreate.Id}"
+            });
+
+            await _context.SaveChangesAsync();
+            return Ok(quotationToCreate);
         }
     }
 }

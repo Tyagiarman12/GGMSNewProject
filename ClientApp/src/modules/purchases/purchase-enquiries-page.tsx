@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { 
   X, Loader2, Plus, Trash2, Check, Eye, Edit, Printer, Package, 
-  Coins, User, ShoppingCart, Sparkles, AlertTriangle
+  Coins, User, ShoppingCart, Sparkles, AlertTriangle, Barcode, Layers
 } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -12,6 +12,17 @@ import { money } from "../../lib/utils";
 import { apiFetch } from "../../lib/api";
 import { SectionTitle, ConfirmDeleteModal } from "../../modules/shared/screen-kit";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
+import { SearchableSelect, UniversalProductSearch } from "../../components/ui/universal-search";
+import type { ProductGroupItem, ProductItem, UomItem } from "../shared/domain";
+
+const DEFAULT_ENQUIRY_TERMS = [
+  "1. Quote validity: Please state the validity period of your quotation.",
+  "2. Pricing: Quote in the stated currency and clearly identify taxes, delivery, and other charges.",
+  "3. Delivery: Specify lead time, delivery schedule, delivery location, and freight costs.",
+  "4. Payment: Provide payment terms and identify any advance-payment requirements.",
+  "5. Compliance: Confirm that the offered items meet the requirements and include warranty details.",
+  "6. Exceptions: Clearly list any exclusions, substitutions, or deviations from the requested specifications."
+].join("\n");
 
 export function PurchaseEnquiriesPage({
   activeCompany,
@@ -26,7 +37,9 @@ export function PurchaseEnquiriesPage({
 }) {
   const [enquiries, setEnquiries] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
+  const [productGroups, setProductGroups] = useState<ProductGroupItem[]>([]);
+  const [uomMasterList, setUomMasterList] = useState<UomItem[]>([]);
   
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"list" | "create" | "detail">("list");
@@ -43,6 +56,7 @@ export function PurchaseEnquiriesPage({
   const [remarks, setRemarks] = useState("");
   const [enquiryDate, setEnquiryDate] = useState(new Date().toISOString().split("T")[0]);
   const [discountAmount, setDiscountAmount] = useState("0");
+  const [discountType, setDiscountType] = useState<"Percentage" | "Amount">("Percentage");
   const [enquiryLines, setEnquiryLines] = useState<any[]>([]);
   const [status, setStatus] = useState("Draft");
   const [notes, setNotes] = useState("");
@@ -56,9 +70,33 @@ export function PurchaseEnquiriesPage({
 
   // Quick Add Supplier State
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
+  const [newSupplierId, setNewSupplierId] = useState("");
   const [newSupplierName, setNewSupplierName] = useState("");
+  const [newSupplierCategory, setNewSupplierCategory] = useState("");
+  const [newSupplierVatNumber, setNewSupplierVatNumber] = useState("");
   const [newSupplierEmail, setNewSupplierEmail] = useState("");
+  const [newSupplierContactName, setNewSupplierContactName] = useState("");
   const [newSupplierPhone, setNewSupplierPhone] = useState("");
+  const [newSupplierActiveOrders, setNewSupplierActiveOrders] = useState("0");
+  const [newSupplierBillsDue, setNewSupplierBillsDue] = useState("0");
+  const [newSupplierNotes, setNewSupplierNotes] = useState("");
+  const [supplierError, setSupplierError] = useState("");
+  const [submittingSupplier, setSubmittingSupplier] = useState(false);
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [newProductName, setNewProductName] = useState("");
+  const [newProductBarcode, setNewProductBarcode] = useState("");
+  const [newProductGroupId, setNewProductGroupId] = useState("");
+  const [newProductUom, setNewProductUom] = useState("");
+  const [newProductBuyPrice, setNewProductBuyPrice] = useState("");
+  const [newProductSellPrice, setNewProductSellPrice] = useState("");
+  const [newProductStock, setNewProductStock] = useState("");
+  const [quickProductError, setQuickProductError] = useState("");
+  const [quickProductSubmitting, setQuickProductSubmitting] = useState(false);
+  const [isQuickGroupModalOpen, setIsQuickGroupModalOpen] = useState(false);
+  const [quickGroupName, setQuickGroupName] = useState("");
+  const [quickGroupVatPercentage, setQuickGroupVatPercentage] = useState("5");
+  const [quickGroupError, setQuickGroupError] = useState("");
+  const [quickGroupSubmitting, setQuickGroupSubmitting] = useState(false);
 
   const [editingLineIdx, setEditingLineIdx] = useState<number | null>(null);
 
@@ -101,15 +139,23 @@ export function PurchaseEnquiriesPage({
       .then((data) => setSuppliers(data))
       .catch((err) => console.error("Error fetching suppliers:", err));
 
-    apiFetch<any[]>(`api/Products?companyId=${activeCompany.id}`)
+    apiFetch<ProductItem[]>(`api/Products?companyId=${activeCompany.id}`)
       .then((data) => setProducts(data))
       .catch((err) => console.error("Error fetching products:", err));
+
+    apiFetch<ProductGroupItem[]>(`api/ProductGroups?companyId=${activeCompany.id}`)
+      .then((data) => setProductGroups(data || []))
+      .catch((err) => console.error("Error fetching product groups:", err));
+
+    apiFetch<UomItem[]>(`api/Uoms?companyId=${activeCompany.id}`)
+      .then((data) => setUomMasterList(data || []))
+      .catch((err) => console.error("Error fetching UOMs:", err));
   };
 
   useEffect(() => {
     fetchEnquiries();
     fetchReferenceData();
-  }, [search]);
+  }, [search, activeCompany.id]);
 
   useEffect(() => {
     if (initialQuotation) {
@@ -119,7 +165,9 @@ export function PurchaseEnquiriesPage({
       setRemarks(`Generated from Sales Quotation #${initialQuotation.id} (Customer: ${initialQuotation.customer || ""})`);
       setEnquiryDate(new Date().toISOString().split("T")[0]);
       setDiscountAmount(String(initialQuotation.discount || 0));
+      setDiscountType(initialQuotation.discountType === "Amount" ? "Amount" : "Percentage");
       setStatus("Draft");
+      setTermsAndConditions(DEFAULT_ENQUIRY_TERMS);
 
       try {
         const parsedLines = JSON.parse(initialQuotation.itemsJson || "[]");
@@ -162,15 +210,19 @@ export function PurchaseEnquiriesPage({
   // Totals calculations
   const calculateTotals = () => {
     const totalAmount = enquiryLines.reduce((sum, line) => sum + line.amount, 0);
-    const discountPct = parseFloat(discountAmount) || 0;
-    const discount = (totalAmount * discountPct) / 100;
+    const discountValue = Math.max(Number(discountAmount) || 0, 0);
+    const requestedDiscount = discountType === "Percentage"
+      ? totalAmount * discountValue / 100
+      : discountValue;
+    const discount = Math.min(requestedDiscount, totalAmount);
     const subtotal = totalAmount - discount;
     const vat = subtotal * 0.05;
     const grandTotal = subtotal + vat;
 
     return {
       totalAmount,
-      discountPct,
+      discountValue,
+      discountType,
       discount,
       subtotal,
       vat,
@@ -244,6 +296,8 @@ export function PurchaseEnquiriesPage({
       title: title.trim() || enquiryLines[0]?.description || "Supplier purchase enquiry",
       amount: calculatedTotals.subtotal,
       vat: calculatedTotals.vat,
+      discount: calculatedTotals.discountValue,
+      discountType: calculatedTotals.discountType,
       status: status,
       date: enquiryDate,
       remarks: remarks.trim(),
@@ -274,6 +328,7 @@ export function PurchaseEnquiriesPage({
       setRemarks("");
       setEnquiryLines([]);
       setDiscountAmount("0");
+      setDiscountType("Percentage");
       setStatus("Draft");
       setNotes("");
       setTermsAndConditions("");
@@ -289,7 +344,8 @@ export function PurchaseEnquiriesPage({
     setSupplierName(enquiry.supplierName || "");
     setTitle(enquiry.title || "");
     setSalesperson(enquiry.salesperson || "");
-    setDiscountAmount(String(enquiry.discount || 0));
+    setDiscountAmount(String(enquiry.discount ?? 0));
+    setDiscountType(enquiry.discountType === "Amount" ? "Amount" : "Percentage");
     setRemarks(enquiry.remarks || "");
     setEnquiryDate(enquiry.date || new Date().toISOString().split("T")[0]);
     setStatus(enquiry.status || "Draft");
@@ -329,43 +385,184 @@ export function PurchaseEnquiriesPage({
     setRemarks("");
     setEnquiryLines([]);
     setDiscountAmount("0");
+    setDiscountType("Percentage");
     setStatus("Draft");
     setNotes("");
-    setTermsAndConditions("");
+    setTermsAndConditions(DEFAULT_ENQUIRY_TERMS);
     setEnquiryDate(new Date().toISOString().split("T")[0]);
     setViewMode("create");
   };
 
   const handleQuickAddSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSupplierName.trim()) return;
+    setSupplierError("");
+    if (!newSupplierId.trim() || !newSupplierName.trim()) {
+      setSupplierError("Supplier ID and Name are required.");
+      return;
+    }
 
+    setSubmittingSupplier(true);
     try {
       const payload = {
+        id: newSupplierId.trim(),
         name: newSupplierName.trim(),
         companyId: activeCompany.id,
-        vatNumber: "",
+        category: newSupplierCategory.trim(),
+        vatNumber: newSupplierVatNumber.trim(),
         email: newSupplierEmail.trim(),
-        contactPersonName: "",
+        contactPersonName: newSupplierContactName.trim(),
         contactPersonNumber: newSupplierPhone.trim(),
-        category: "General",
-        notes: "Quick added from purchase enquiry screen."
+        activeOrders: Number.parseInt(newSupplierActiveOrders, 10) || 0,
+        billsDue: Number.parseInt(newSupplierBillsDue, 10) || 0,
+        notes: newSupplierNotes.trim()
       };
-      await apiFetch("api/Suppliers", {
+      const createdSupplier = await apiFetch<any>("api/Suppliers", {
         method: "POST",
         body: JSON.stringify(payload)
       });
-      fetchReferenceData();
-      setSupplierName(newSupplierName.trim());
+
+      setSuppliers((currentSuppliers) => [
+        createdSupplier,
+        ...currentSuppliers.filter((supplier) => supplier.id !== createdSupplier.id)
+      ]);
+      setSupplierName(createdSupplier.name);
       setIsSupplierModalOpen(false);
-      
-      // Clear fields
+      setNewSupplierId("");
       setNewSupplierName("");
+      setNewSupplierCategory("");
+      setNewSupplierVatNumber("");
       setNewSupplierEmail("");
+      setNewSupplierContactName("");
       setNewSupplierPhone("");
-    } catch (e) {
-      console.error(e);
-      alert("Error adding supplier.");
+      setNewSupplierActiveOrders("0");
+      setNewSupplierBillsDue("0");
+      setNewSupplierNotes("");
+    } catch (err: any) {
+      console.error("Error adding supplier from purchase enquiry:", err);
+      setSupplierError(err?.message || "Failed to add supplier.");
+    } finally {
+      setSubmittingSupplier(false);
+    }
+  };
+
+  const openQuickAddSupplier = () => {
+    setNewSupplierId("");
+    setNewSupplierName("");
+    setNewSupplierCategory("");
+    setNewSupplierVatNumber("");
+    setNewSupplierEmail("");
+    setNewSupplierContactName("");
+    setNewSupplierPhone("");
+    setNewSupplierActiveOrders("0");
+    setNewSupplierBillsDue("0");
+    setNewSupplierNotes("");
+    setSupplierError("");
+    setIsSupplierModalOpen(true);
+  };
+
+  const openQuickProductModal = () => {
+    setNewProductName("");
+    setNewProductBarcode("");
+    setNewProductGroupId("");
+    setNewProductUom("");
+    setNewProductBuyPrice("");
+    setNewProductSellPrice("");
+    setNewProductStock("");
+    setQuickProductError("");
+    setIsProductModalOpen(true);
+  };
+
+  const handleQuickAddProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuickProductError("");
+    if (!newProductName.trim()) {
+      setQuickProductError("Product Name is required.");
+      return;
+    }
+    if (!newProductBarcode.trim()) {
+      setQuickProductError("Barcode / Product Code is required.");
+      return;
+    }
+    if (!newProductGroupId) {
+      setQuickProductError("Please select a Product Group.");
+      return;
+    }
+    if (!newProductUom) {
+      setQuickProductError("Please select a UOM.");
+      return;
+    }
+
+    const buyPrice = Number(newProductBuyPrice) || 0;
+    const sellPrice = Number(newProductSellPrice) || 0;
+    if (buyPrice >= sellPrice) {
+      setQuickProductError("Cost price must be less than sales price.");
+      return;
+    }
+
+    const group = productGroups.find((item) => String(item.id) === newProductGroupId);
+    setQuickProductSubmitting(true);
+    try {
+      const createdProduct = await apiFetch<ProductItem>("api/Products", {
+        method: "POST",
+        body: JSON.stringify({
+          companyId: activeCompany.id,
+          id: newProductBarcode.trim(),
+          barcode: newProductBarcode.trim(),
+          name: newProductName.trim(),
+          productGroupId: newProductGroupId,
+          category: group?.name || "General",
+          uom: newProductUom,
+          buyPrice,
+          sellPrice,
+          vatRate: group ? group.vatPercentage / 100 : 0,
+          stock: Number.parseInt(newProductStock, 10) || 0,
+          minStock: 5,
+          type: "Product"
+        })
+      });
+
+      setProducts((currentProducts) => [
+        createdProduct,
+        ...currentProducts.filter((product) => product.id !== createdProduct.id)
+      ]);
+      setSelectedProductId(createdProduct.id);
+      setItemUom(createdProduct.uom || newProductUom);
+      setItemRate(String(createdProduct.buyPrice || 0));
+      setIsProductModalOpen(false);
+    } catch (err: any) {
+      console.error("Error adding product from purchase enquiry:", err);
+      setQuickProductError(err?.message || "Failed to add product.");
+    } finally {
+      setQuickProductSubmitting(false);
+    }
+  };
+
+  const handleQuickAddProductGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickGroupName.trim()) {
+      setQuickGroupError("Product Group Name is required.");
+      return;
+    }
+
+    setQuickGroupSubmitting(true);
+    setQuickGroupError("");
+    try {
+      const newGroup = await apiFetch<ProductGroupItem>("api/ProductGroups", {
+        method: "POST",
+        body: JSON.stringify({
+          name: quickGroupName.trim(),
+          vatPercentage: Number(quickGroupVatPercentage),
+          companyId: activeCompany.id
+        })
+      });
+      setProductGroups((groups) => [newGroup, ...groups.filter((group) => group.id !== newGroup.id)]);
+      setNewProductGroupId(String(newGroup.id));
+      setIsQuickGroupModalOpen(false);
+    } catch (err: any) {
+      console.error("Error creating product group from purchase enquiry:", err);
+      setQuickGroupError(err?.message || "Failed to create Product Group.");
+    } finally {
+      setQuickGroupSubmitting(false);
     }
   };
 
@@ -588,20 +785,24 @@ export function PurchaseEnquiriesPage({
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Supplier *</label>
                     <button
                       type="button"
-                      onClick={() => setIsSupplierModalOpen(true)}
+                      onClick={openQuickAddSupplier}
                       className="text-[10px] font-black text-blue-600 hover:text-blue-700 uppercase tracking-wider flex items-center gap-0.5"
                     >
                       <Plus className="h-3 w-3" /> Quick Add
                     </button>
                   </div>
-                  <select
+                  <SearchableSelect
                     value={supplierName}
-                    onChange={(e) => setSupplierName(e.target.value)}
-                    className="mt-1.5 block w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-950 font-semibold outline-none hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
-                  >
-                    <option value="">Choose Supplier...</option>
-                    {suppliers.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
-                  </select>
+                    onChange={setSupplierName}
+                    ariaLabel="Supplier"
+                    placeholder="Choose Supplier..."
+                    className="mt-1.5 bg-slate-50 font-semibold"
+                    options={suppliers.map((supplier) => ({
+                      value: supplier.name,
+                      label: supplier.name,
+                      searchText: `${supplier.email || ""} ${supplier.contactPersonName || ""} ${supplier.contactPersonNumber || ""}`
+                    }))}
+                  />
                 </div>
 
                 <div>
@@ -651,16 +852,18 @@ export function PurchaseEnquiriesPage({
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">RFQ Status</label>
-                  <select
+                  <SearchableSelect
                     value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className="mt-1.5 block w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-955 font-semibold outline-none hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
-                  >
-                    <option value="Draft">Draft</option>
-                    <option value="Sent">Sent</option>
-                    <option value="Approved">Approved</option>
-                    <option value="Expired">Expired</option>
-                  </select>
+                    onChange={setStatus}
+                    ariaLabel="RFQ status"
+                    className="mt-1.5 bg-slate-50 font-semibold"
+                    options={[
+                      { value: "Draft", label: "Draft" },
+                      { value: "Sent", label: "Sent" },
+                      { value: "Approved", label: "Approved" },
+                      { value: "Expired", label: "Expired" }
+                    ]}
+                  />
                 </div>
               </div>
             </CardContent>
@@ -669,8 +872,8 @@ export function PurchaseEnquiriesPage({
           {/* Builder area: split line-builder and live totals */}
           <div className="grid gap-6 lg:grid-cols-3 items-start">
             {/* Line items builder card */}
-            <Card className="lg:col-span-2 border-slate-200/80 shadow-md shadow-slate-200/40 overflow-hidden">
-              <CardHeader className="bg-slate-50/50 border-b border-slate-100 py-3.5">
+            <Card className="relative z-20 lg:col-span-2 border-slate-200/80 shadow-md shadow-slate-200/40 overflow-visible">
+              <CardHeader className="rounded-t-2xl bg-slate-50/50 border-b border-slate-100 py-3.5">
                 <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                   <Package className="h-4 w-4 text-slate-400" /> Requisition Line Items Builder
                 </CardTitle>
@@ -678,15 +881,22 @@ export function PurchaseEnquiriesPage({
               <CardContent className="p-5 space-y-4">
                 <div className="grid gap-3 sm:grid-cols-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Select Product</label>
-                    <select
-                      value={selectedProductId}
-                      onChange={(e) => setSelectedProductId(e.target.value)}
-                      className="mt-1.5 block w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-950 font-semibold outline-none hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
-                    >
-                      <option value="">Choose item...</option>
-                      {products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.category})</option>)}
-                    </select>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Select Product</label>
+                      <button
+                        type="button"
+                        onClick={openQuickProductModal}
+                        className="flex items-center gap-1 text-[10px] font-bold text-blue-600 hover:text-blue-700"
+                      >
+                        <Plus className="h-3 w-3" /> Quick Add Product
+                      </button>
+                    </div>
+                    <UniversalProductSearch
+                      products={products}
+                      selectedProductId={selectedProductId}
+                      onSelectProduct={(product) => setSelectedProductId(product?.id || "")}
+                      placeholder="Search product name, code or category..."
+                    />
                   </div>
 
                   <div>
@@ -702,17 +912,23 @@ export function PurchaseEnquiriesPage({
 
                   <div>
                     <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">UOM</label>
-                    <select
+                    <SearchableSelect
                       value={itemUom}
-                      onChange={(e) => setItemUom(e.target.value)}
-                      className="mt-1.5 block w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-950 font-semibold outline-none hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
-                    >
-                      <option value="pcs">pcs</option>
-                      <option value="box">box</option>
-                      <option value="meter">meter</option>
-                      <option value="hour">hour</option>
-                      <option value="job">job</option>
-                    </select>
+                      onChange={setItemUom}
+                      ariaLabel="Unit of measurement"
+                      className="mt-1.5 bg-slate-50 font-semibold"
+                      options={Array.from(new Map([
+                        ...uomMasterList.map((uom) => [uom.name, {
+                          value: uom.name,
+                          label: uom.name,
+                          searchText: uom.description
+                        }] as const),
+                        ...["pcs", "box", "meter", "hour", "job"].map((uom) => [uom, {
+                          value: uom,
+                          label: uom
+                        }] as const)
+                      ]).values())}
+                    />
                   </div>
                 </div>
 
@@ -911,17 +1127,63 @@ export function PurchaseEnquiriesPage({
           {/* Pricing statement fields and Action Buttons */}
           <div className="grid gap-6 md:grid-cols-2">
             <Card className="border-slate-200/80 shadow-md shadow-slate-200/40 p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Discount (%)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="0.0"
-                  value={discountAmount}
-                  onChange={(e) => setDiscountAmount(e.target.value)}
-                  className="mt-1.5 block w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-950 font-semibold outline-none hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
-                />
-              </div>
+              <section className="rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-4 shadow-sm">
+                <div className="mb-3">
+                  <h3 className="text-sm font-bold text-slate-900">Discount</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">Choose how you want to apply a supplier discount.</p>
+                </div>
+                <fieldset>
+                  <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Discount type</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["Percentage", "Amount"] as const).map((type) => (
+                      <label
+                        key={type}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-3 text-sm font-semibold transition ${
+                          discountType === type
+                            ? "border-blue-300 bg-blue-50/80 text-blue-800 shadow-sm"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="enquiry-discount-type"
+                          value={type}
+                          checked={discountType === type}
+                          onChange={() => setDiscountType(type)}
+                          className="h-4 w-4 accent-blue-600"
+                        />
+                        <span>
+                          {type === "Percentage" ? "Percentage discount" : "Flat amount"}
+                          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
+                            {type === "Percentage" ? "A rate of the item subtotal" : `A fixed value in ${activeCompany.currency || "OMR"}`}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="mt-4">
+                  <label htmlFor="enquiry-discount-value" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    {discountType === "Percentage" ? "Discount rate" : `Discount amount (${activeCompany.currency || "OMR"})`}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="enquiry-discount-value"
+                      type="number"
+                      min="0"
+                      max={discountType === "Percentage" ? 100 : calculatedTotals.totalAmount}
+                      step={discountType === "Percentage" ? "0.1" : "0.001"}
+                      placeholder={discountType === "Percentage" ? "Enter percentage" : "Enter amount"}
+                      value={discountAmount}
+                      onChange={(e) => setDiscountAmount(e.target.value)}
+                      className="block h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-16 font-mono text-sm font-bold text-slate-800 outline-none transition placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+                    />
+                    <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-bold text-slate-400">
+                      {discountType === "Percentage" ? "%" : activeCompany.currency || "OMR"}
+                    </span>
+                  </div>
+                </div>
+              </section>
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">RFQ Notes</label>
                 <textarea
@@ -933,13 +1195,15 @@ export function PurchaseEnquiriesPage({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Delivery & Payment Terms</label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Delivery & Payment Terms</label>
+                  <span className="text-[10px] font-semibold text-slate-400">Pre-filled for new enquiries</span>
+                </div>
                 <textarea
-                  rows={2}
-                  placeholder="RFQ validity, standard delivery details, etc."
+                  rows={7}
                   value={termsAndConditions}
                   onChange={(e) => setTermsAndConditions(e.target.value)}
-                  className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-955 placeholder-slate-400 font-semibold outline-none hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
+                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-700 placeholder-slate-400 font-medium outline-none hover:border-slate-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
                 />
               </div>
             </Card>
@@ -953,7 +1217,11 @@ export function PurchaseEnquiriesPage({
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-red-650">
-                  <span>Requisition Discount ({calculatedTotals.discountPct}%):</span>
+                  <span>
+                    Requisition Discount ({calculatedTotals.discountType === "Percentage"
+                      ? `${calculatedTotals.discountValue}%`
+                      : "Flat amount"}):
+                  </span>
                   <span className="font-mono font-bold text-sm text-red-600">
                     -{calculatedTotals.discount.toFixed(2)} {activeCompany.currency}
                   </span>
@@ -1003,7 +1271,7 @@ export function PurchaseEnquiriesPage({
       )}
 
       {viewMode === "detail" && editingEnquiry && (
-        <div className="space-y-6 print:space-y-0 print:p-0 animate-fade-in">
+        <div className="space-y-6 rounded-3xl bg-slate-100/70 p-3 sm:p-6 print:space-y-0 print:bg-white print:p-0 animate-fade-in">
           {/* Header Action Bar (hidden during printing) */}
           <div className="flex justify-between items-center bg-white p-4.5 rounded-2xl border border-slate-100 shadow-sm print:hidden">
             <div className="flex items-center gap-3">
@@ -1063,13 +1331,13 @@ export function PurchaseEnquiriesPage({
           </div>
 
           {/* Premium Dossier Paper */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xl max-w-4xl mx-auto p-8 space-y-8 print:border-none print:shadow-none print:p-0 print:mx-0">
+          <div id="purchase-enquiry-print" className="mx-auto max-w-5xl space-y-8 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xl sm:p-10 print:mx-0 print:max-w-none print:rounded-none print:border-none print:p-0 print:shadow-none">
             {/* Top details */}
-            <div className="flex justify-between items-start border-b border-slate-200 pb-6">
+            <div className="rfq-print-header flex justify-between items-start border-b border-slate-200 pb-6">
               <div>
                 {/* Logo & Company Info */}
                 <div className="flex items-center gap-2.5 mb-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-650 text-white font-black text-base shadow-md">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-700 text-white font-black text-base shadow-md">
                     GG
                   </div>
                   <div>
@@ -1084,7 +1352,7 @@ export function PurchaseEnquiriesPage({
               </div>
               <div className="text-right space-y-1">
                 <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">Request For Quote</h1>
-                <div className="mt-2 text-xs text-slate-550 space-y-1 font-semibold">
+                <div className="mt-2 text-xs text-slate-600 space-y-1 font-semibold">
                   <p><span className="font-extrabold text-slate-700 uppercase text-[10px] tracking-wider mr-1">RFQ ID:</span> {editingEnquiry.id}</p>
                   <p><span className="font-extrabold text-slate-700 uppercase text-[10px] tracking-wider mr-1">Date:</span> {editingEnquiry.date}</p>
                   <p>
@@ -1096,30 +1364,30 @@ export function PurchaseEnquiriesPage({
             </div>
 
             {/* Supplier & Representative Details */}
-            <div className="grid grid-cols-2 gap-6 text-xs bg-slate-50 p-5 rounded-2xl border border-slate-200/50 print:bg-white print:border-slate-300">
+            <div className="rfq-print-section grid grid-cols-2 gap-6 text-xs bg-slate-50 p-5 rounded-2xl border border-slate-200/50 print:bg-white print:border-slate-300">
               <div>
                 <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Target Supplier:</h4>
-                <span className="font-black text-slate-955 block text-sm">{editingEnquiry.supplierName}</span>
-                <span className="text-slate-505 block mt-1">Muscat, Sultanate of Oman</span>
+                <span className="font-black text-slate-900 block text-sm">{editingEnquiry.supplierName}</span>
+                <span className="text-slate-600 block mt-1">Muscat, Sultanate of Oman</span>
               </div>
               <div className="text-right">
                 <h4 className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">Procurement Officer:</h4>
-                <span className="font-bold text-slate-955 block text-sm">{editingEnquiry.salesperson || "Procurement Agent"}</span>
+                <span className="font-bold text-slate-900 block text-sm">{editingEnquiry.salesperson || "Procurement Agent"}</span>
                 <span className="text-slate-500 block mt-0.5">Ref ID: {editingEnquiry.id}</span>
               </div>
             </div>
 
             {/* Scope / Title */}
             {editingEnquiry.title && (
-              <div className="text-xs font-semibold">
+              <div className="rfq-print-section text-xs font-semibold">
                 <span className="font-extrabold text-slate-400 uppercase tracking-wider text-[10px]">Requisition Subject / title:</span>
                 <p className="font-bold text-slate-800 text-sm mt-1">{editingEnquiry.title}</p>
               </div>
             )}
 
             {/* Grid Items Table */}
-            <div className="rounded-2xl border border-slate-200 overflow-hidden">
-              <table className="w-full text-left border-collapse text-xs">
+            <div className="rfq-print-section rounded-2xl border border-slate-200 overflow-hidden">
+              <table className="rfq-print-table w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-800 tracking-wider">
                     <th className="p-3.5 w-10 text-center">#</th>
@@ -1151,10 +1419,10 @@ export function PurchaseEnquiriesPage({
                               <td className="p-3.5 text-right font-mono font-bold text-slate-800">{qty}</td>
                               <td className="p-3.5 text-center"><Badge variant="default" className="bg-slate-200/50 hover:bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded text-[10px]">{line.uom || "pcs"}</Badge></td>
                               <td className="p-3.5 font-mono text-right text-slate-600 font-semibold">{rate.toFixed(2)}</td>
-                              <td className="p-3.5 font-mono text-right text-slate-855 font-bold">{amt.toFixed(2)}</td>
+                              <td className="p-3.5 font-mono text-right text-slate-800 font-bold">{amt.toFixed(2)}</td>
                               <td className="p-3.5 font-mono text-right text-slate-500 font-semibold">5.0%</td>
                               <td className="p-3.5 font-mono text-right text-slate-600 font-semibold">{vatAmt.toFixed(2)}</td>
-                              <td className="p-3.5 font-mono text-right text-slate-955 font-black">{grossAmt.toFixed(2)}</td>
+                              <td className="p-3.5 font-mono text-right text-slate-900 font-black">{grossAmt.toFixed(2)}</td>
                             </tr>
                           );
                         });
@@ -1171,17 +1439,17 @@ export function PurchaseEnquiriesPage({
             </div>
 
             {/* Calculations and Summary */}
-            <div className="grid gap-6 md:grid-cols-2 text-xs pt-2">
+            <div className="rfq-print-summary grid items-start gap-6 md:grid-cols-2 text-xs pt-2">
               {/* Payment and Validity Terms */}
               <div className="space-y-3 font-semibold">
                 {editingEnquiry.termsAndConditions && (
-                  <div className="bg-slate-50 p-4.5 rounded-2xl border border-slate-200/50 print:bg-transparent print:border-none print:p-0">
+                  <div className="rfq-print-section bg-slate-50 p-4 rounded-2xl border border-slate-200/50 print:bg-transparent print:border-none print:p-0">
                     <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Delivery & Payment Terms:</span>
                     <p className="text-slate-700 whitespace-pre-line leading-relaxed">{editingEnquiry.termsAndConditions}</p>
                   </div>
                 )}
                 {editingEnquiry.notes && (
-                  <div className="bg-slate-50 p-4.5 rounded-2xl border border-slate-200/50 print:bg-transparent print:border-none print:p-0">
+                  <div className="rfq-print-section bg-slate-50 p-4 rounded-2xl border border-slate-200/50 print:bg-transparent print:border-none print:p-0">
                     <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Remarks / Notes:</span>
                     <p className="text-slate-700 whitespace-pre-line leading-relaxed">{editingEnquiry.notes}</p>
                   </div>
@@ -1189,9 +1457,19 @@ export function PurchaseEnquiriesPage({
               </div>
 
               {/* Grand Totals */}
-              <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-2.5 justify-self-end w-full max-w-sm font-semibold text-xs shadow-2xs">
-                <div className="flex justify-between text-slate-550 font-medium">
-                  <span>Subtotal Amount:</span>
+              <div className="rfq-print-section bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-2.5 w-full font-semibold text-xs shadow-sm">
+                {Number(editingEnquiry.discount) > 0 && (
+                  <div className="flex justify-between text-rose-600">
+                    <span>{editingEnquiry.discountType === "Amount" ? "Flat discount:" : "Discount rate:"}</span>
+                    <span className="font-mono font-bold">
+                      {editingEnquiry.discountType === "Amount"
+                        ? `-${Number(editingEnquiry.discount).toFixed(3)} ${activeCompany.currency}`
+                        : `${editingEnquiry.discount}%`}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-slate-600 font-medium">
+                  <span>Subtotal after discount:</span>
                   <span className="font-mono font-bold text-slate-900">{editingEnquiry.amount.toFixed(2)} {activeCompany.currency}</span>
                 </div>
                 <div className="flex justify-between text-slate-500 font-medium">
@@ -1206,18 +1484,216 @@ export function PurchaseEnquiriesPage({
             </div>
 
             {/* Footer Signatures */}
-            <div className="border-t border-slate-200 pt-10 mt-6 grid grid-cols-2 text-center text-[10px] text-slate-400 font-semibold">
+            <div className="rfq-print-signatures border-t border-slate-200 pt-10 mt-6 grid grid-cols-2 text-center text-[10px] text-slate-400 font-semibold">
               <div>
                 <div className="mx-auto w-32 border-b border-slate-300 h-10"></div>
-                <p className="mt-2 font-semibold text-slate-505 uppercase tracking-wider">Supplier Acceptance</p>
+                <p className="mt-2 font-semibold text-slate-600 uppercase tracking-wider">Supplier Acceptance</p>
                 <p className="text-[9px] text-slate-400">Sign & Stamp</p>
               </div>
               <div>
                 <div className="mx-auto w-32 border-b border-slate-300 h-10"></div>
-                <p className="mt-2 font-semibold text-slate-505 uppercase tracking-wider">Authorized Procurement Officer</p>
+                <p className="mt-2 font-semibold text-slate-600 uppercase tracking-wider">Authorized Procurement Officer</p>
                 <p className="text-[9px] text-slate-400">{activeCompany.name}</p>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- Quick Add Product Modal --- */}
+      {isProductModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md">
+          <div className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                  <Package className="h-5 w-5 text-emerald-500" /> Quick Add Product
+                </h3>
+                <p className="mt-0.5 text-xs font-medium text-slate-500">Add a product to inventory and this RFQ.</p>
+              </div>
+              <button type="button" onClick={() => setIsProductModalOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-50 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {quickProductError && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">
+                {quickProductError}
+              </div>
+            )}
+
+            <form onSubmit={handleQuickAddProduct} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">Product Name *</label>
+                  <input
+                    required
+                    value={newProductName}
+                    onChange={(e) => setNewProductName(e.target.value)}
+                    placeholder="Product name"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">Barcode / Product Code *</label>
+                  <div className="relative">
+                    <Barcode className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      required
+                      value={newProductBarcode}
+                      onChange={(e) => setNewProductBarcode(e.target.value)}
+                      placeholder="Product code"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 font-mono text-sm font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">Product Group *</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickGroupName("");
+                        setQuickGroupVatPercentage("5");
+                        setQuickGroupError("");
+                        setIsQuickGroupModalOpen(true);
+                      }}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100"
+                      aria-label="Add product group"
+                      title="Add Product Group"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <SearchableSelect
+                    value={newProductGroupId}
+                    onChange={setNewProductGroupId}
+                    ariaLabel="Product group"
+                    placeholder="Select Product Group..."
+                    options={productGroups.map((group) => ({
+                      value: String(group.id),
+                      label: `${group.name} (${group.vatPercentage}% VAT)`
+                    }))}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">UOM *</label>
+                  <SearchableSelect
+                    value={newProductUom}
+                    onChange={setNewProductUom}
+                    ariaLabel="Product unit of measurement"
+                    placeholder="Select UOM..."
+                    options={uomMasterList.length > 0
+                      ? uomMasterList.map((uom) => ({
+                        value: uom.name,
+                        label: uom.name,
+                        searchText: uom.description
+                      }))
+                      : ["Pcs", "Meter", "Box"].map((uom) => ({ value: uom, label: uom }))}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">Purchase Price (OMR)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={newProductBuyPrice}
+                    onChange={(e) => setNewProductBuyPrice(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">Sales Price (OMR) *</label>
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={newProductSellPrice}
+                    onChange={(e) => setNewProductSellPrice(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">Assigned Group VAT Rate</label>
+                  <input
+                    readOnly
+                    value={productGroups.find((group) => String(group.id) === newProductGroupId)
+                      ? `${productGroups.find((group) => String(group.id) === newProductGroupId)?.vatPercentage}%`
+                      : ""}
+                    placeholder="Select a product group"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm font-semibold text-emerald-700"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">Initial Stock Qty</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newProductStock}
+                    onChange={(e) => setNewProductStock(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                <Button type="button" variant="secondary" onClick={() => setIsProductModalOpen(false)} className="h-10 rounded-xl font-bold">
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={quickProductSubmitting} className="h-10 rounded-xl bg-emerald-600 px-5 font-bold text-white hover:bg-emerald-700">
+                  {quickProductSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Product"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {isQuickGroupModalOpen && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-6 py-4">
+              <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                <Layers className="h-5 w-5 text-blue-600" /> Add Product Group
+              </h3>
+              <button type="button" onClick={() => setIsQuickGroupModalOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleQuickAddProductGroup} className="space-y-4 p-6">
+              {quickGroupError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">{quickGroupError}</div>}
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">Product Group Name *</label>
+                <input
+                  required
+                  value={quickGroupName}
+                  onChange={(e) => setQuickGroupName(e.target.value)}
+                  placeholder="e.g. CCTV, Storage, Cable"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-600">VAT Percentage</label>
+                <SearchableSelect
+                  value={quickGroupVatPercentage}
+                  onChange={setQuickGroupVatPercentage}
+                  ariaLabel="Product group VAT percentage"
+                  options={[
+                    { value: "5", label: "5% VAT (Standard Rate)" },
+                    { value: "0", label: "0% VAT (Exempt / Zero-Rated)" }
+                  ]}
+                />
+              </div>
+              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                <Button type="button" variant="secondary" onClick={() => setIsQuickGroupModalOpen(false)} disabled={quickGroupSubmitting} className="h-10 rounded-xl font-bold">
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={quickGroupSubmitting} className="h-10 rounded-xl bg-blue-600 px-5 font-bold text-white hover:bg-blue-700">
+                  {quickGroupSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Product Group"}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -1226,60 +1702,154 @@ export function PurchaseEnquiriesPage({
       {isSupplierModalOpen && (
         <div
           onClick={(e) => { if (e.target === e.currentTarget) setIsSupplierModalOpen(false); }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-955/60 backdrop-blur-md p-4 animate-fade-in"
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-955/60 p-4 backdrop-blur-md animate-fade-in"
         >
-          <div className="relative bg-white rounded-3xl border border-slate-100 shadow-2xl max-w-md w-full p-6 space-y-4 animate-scale-up">
+          <div className="relative my-auto max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 shadow-2xl animate-scale-up">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                <User className="h-5 w-5 text-blue-505" /> Quick Add Supplier
-              </h3>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <User className="h-5 w-5 text-blue-600" /> Quick Add Supplier
+                </h3>
+                <p className="mt-0.5 text-xs font-semibold text-slate-500">Enter the supplier details used in the Suppliers register.</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsSupplierModalOpen(false)}
                 className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition"
+                aria-label="Close quick add supplier"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={handleQuickAddSupplier} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Supplier Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Muscat Trading LLC"
-                  value={newSupplierName}
-                  onChange={(e) => setNewSupplierName(e.target.value)}
-                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
-                />
+              {supplierError && (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-700">
+                  {supplierError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Supplier ID *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. muscat-tech"
+                    value={newSupplierId}
+                    onChange={(e) => setNewSupplierId(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Supplier Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Muscat Tech Co."
+                    value={newSupplierName}
+                    onChange={(e) => setNewSupplierName(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Category</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. IT Equipment"
+                    value={newSupplierCategory}
+                    onChange={(e) => setNewSupplierCategory(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">VAT Number</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. OM550099881"
+                    value={newSupplierVatNumber}
+                    onChange={(e) => setNewSupplierVatNumber(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Contact Person Name</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Salim Al Jabri"
+                    value={newSupplierContactName}
+                    onChange={(e) => setNewSupplierContactName(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Contact Phone Number</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. +968 99112233"
+                    value={newSupplierPhone}
+                    onChange={(e) => setNewSupplierPhone(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 font-semibold"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Email ID</label>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Email Address</label>
                 <input
                   type="email"
-                  placeholder="sales@muscattrading.com"
+                  placeholder="e.g. contact@supplier.com"
                   value={newSupplierEmail}
                   onChange={(e) => setNewSupplierEmail(e.target.value)}
                   className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Active Orders</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newSupplierActiveOrders}
+                    onChange={(e) => setNewSupplierActiveOrders(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Bills Outstanding</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newSupplierBillsDue}
+                    onChange={(e) => setNewSupplierBillsDue(e.target.value)}
+                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
+                  />
+                </div>
+              </div>
+
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Contact Number</label>
-                <input
-                  type="text"
-                  placeholder="Contact phone number"
-                  value={newSupplierPhone}
-                  onChange={(e) => setNewSupplierPhone(e.target.value)}
-                  className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-mono font-semibold"
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Notes</label>
+                <textarea
+                  rows={2}
+                  placeholder="Remarks or payment terms..."
+                  value={newSupplierNotes}
+                  onChange={(e) => setNewSupplierNotes(e.target.value)}
+                  className="block w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition-all font-semibold"
                 />
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-                <Button type="button" variant="secondary" onClick={() => setIsSupplierModalOpen(false)} className="h-10 rounded-xl font-bold">Cancel</Button>
-                <Button type="submit" variant="primary" className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-10 px-5 rounded-xl shadow-md shadow-blue-500/10">Add Supplier</Button>
+                <Button type="button" variant="secondary" onClick={() => setIsSupplierModalOpen(false)} disabled={submittingSupplier} className="h-10 rounded-xl font-bold">Cancel</Button>
+                <Button type="submit" variant="primary" disabled={submittingSupplier} className="bg-blue-600 hover:bg-blue-700 text-white font-bold h-10 px-5 rounded-xl shadow-md shadow-blue-500/10">
+                  {submittingSupplier ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Supplier"}
+                </Button>
               </div>
             </form>
           </div>

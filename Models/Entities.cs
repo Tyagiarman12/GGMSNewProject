@@ -85,11 +85,17 @@ namespace GGMSNEWPROJECT.Models
         public string CompanyId { get; set; } = string.Empty;
         public string ClientName { get; set; } = string.Empty;
         public string Contact { get; set; } = string.Empty;
+        public string MobileNumber { get; set; } = string.Empty;
+        public string LandlineNumber { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Address { get; set; } = string.Empty;
+        public string Remarks { get; set; } = string.Empty;
         public string Requirement { get; set; } = string.Empty;
         public decimal Value { get; set; }
         public string Status { get; set; } = string.Empty; // e.g. New, Qualified, Hot, Follow-up
         public string Owner { get; set; } = string.Empty;
         public string NextFollowUp { get; set; } = string.Empty;
+        public string ConvertedQuotationId { get; set; } = string.Empty;
     }
 
     public class Quotation : ITenantScoped
@@ -106,6 +112,9 @@ namespace GGMSNEWPROJECT.Models
         public string LastFollowUp { get; set; } = string.Empty;
         public string Salesperson { get; set; } = string.Empty;
         public decimal Discount { get; set; }
+        public string DiscountType { get; set; } = "Percentage";
+        public decimal ShippingCost { get; set; }
+        public decimal TransportationCost { get; set; }
         public string ItemsJson { get; set; } = "[]";
         public string Notes { get; set; } = string.Empty;
         public string TermsAndConditions { get; set; } = string.Empty;
@@ -154,8 +163,12 @@ namespace GGMSNEWPROJECT.Models
         public string CompanyId { get; set; } = "ggms-oman";
         public string Customer { get; set; } = string.Empty;
         public decimal Amount { get; set; }
+        public string InvoiceDate { get; set; } = string.Empty;
+        public string ReferenceNo { get; set; } = string.Empty;
+        public decimal ShipmentAmount { get; set; }
         public string Due { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty; // e.g. Overdue, Due, Open
+        public string SalesType { get; set; } = "Credit";
         public string Salesperson { get; set; } = string.Empty;
         public decimal Discount { get; set; }
         public decimal Vat { get; set; }
@@ -341,6 +354,8 @@ namespace GGMSNEWPROJECT.Models
         public string Title { get; set; } = string.Empty;
         public decimal Amount { get; set; }
         public decimal Vat { get; set; }
+        public decimal Discount { get; set; }
+        public string DiscountType { get; set; } = "Percentage";
         public string Status { get; set; } = "Draft"; // e.g. Draft, Sent, Approved, Expired, Converted to PO
         public string Date { get; set; } = string.Empty;
         public string Remarks { get; set; } = string.Empty;
@@ -367,6 +382,8 @@ namespace GGMSNEWPROJECT.Models
         public decimal VatAmount { get; set; }
         public decimal GrossAmount { get; set; }
         public decimal DiscountAmount { get; set; }
+        public decimal DiscountValue { get; set; }
+        public string DiscountType { get; set; } = "Amount";
         public decimal NetAmount { get; set; }
         public string TermsAndConditions { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
