@@ -797,6 +797,7 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
                   <FileSpreadsheet className="h-4 w-4" /> Excel
                 </button>
               </div>
+              <div className="report-print-area">
               <DataTable title="Basic Sales Report" action="">
                 <thead><tr><Th>SR No</Th><Th>Invoice</Th><Th>Customer</Th><Th>Due date</Th><Th>Sale type</Th><Th>Amount (Excl. VAT)</Th><Th>VAT</Th><Th>Grand total</Th><Th>Paid</Th><Th>Balance</Th><Th>Invoice status</Th><Th>Payment status</Th></tr></thead>
                 <tbody>
@@ -824,6 +825,7 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
                   ) : null}
                 </tbody>
               </DataTable>
+              </div>
             </div> : null}
           </div>
         ) : (
@@ -940,7 +942,7 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
                     <FileSpreadsheet className="h-4 w-4" /> Excel
                   </button>
                 </div>
-                <div className="purchase-report-print-area">
+                <div className="report-print-area">
                 <DataTable title="Basic Purchase Report" action="">
                   <thead><tr><Th>SR No.</Th><Th>Purchase Order</Th><Th>Supplier</Th><Th>Order date</Th><Th>Net amount</Th><Th>VAT</Th><Th>Gross amount</Th><Th>Status</Th></tr></thead>
                   <tbody>
@@ -1050,7 +1052,7 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
               </div>
             </section>
 
-            {hasSearchedSalesVat ? <DataTable title={`Sales VAT Report (${salesVatRows.length} records)`} action="">
+            {hasSearchedSalesVat ? <div className="report-print-area"><DataTable title={`Sales VAT Report (${salesVatRows.length} records)`} action="">
               <thead><tr><Th>SR No</Th><Th>Invoice</Th><Th>Customer</Th><Th>Invoice date</Th><Th>VAT %</Th><Th>Net sales</Th><Th>VAT output</Th><Th>Gross invoice</Th></tr></thead>
               <tbody>
                 {salesVatLoading && salesVatRows.length === 0 ? (
@@ -1072,7 +1074,7 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
                   <tr><Td colSpan={8} className="py-10 text-center text-slate-400">No VAT records match the selected filters.</Td></tr>
                 ) : null}
               </tbody>
-            </DataTable> : null}
+            </DataTable></div> : null}
           </div>
         ) : (
           <div className="space-y-4">
@@ -1159,7 +1161,7 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
             </section>
 
             {hasSearchedPurchaseVat ? (
-              <div className="purchase-report-print-area">
+              <div className="report-print-area">
               <DataTable title={`Purchase VAT Report (${purchaseVatRows.length} records)`} action="">
                 <thead><tr><Th>SR No.</Th><Th>Purchase No</Th><Th>Purchase Date</Th><Th>Vendor</Th><Th>Vendor VAT No</Th><Th>Shipment</Th><Th>Total Amount</Th><Th>Discount Amount</Th><Th>VAT Amount</Th><Th>Net Amount</Th></tr></thead>
                 <tbody>
@@ -1321,7 +1323,14 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
                     <FileSpreadsheet className="h-4 w-4" /> Excel
                   </button>
                 </div>
-                <DataTable title={`Sales Details Report (${salesDetailsRows.length} records)`} action="">
+                <div className="report-print-area report-details-print-area">
+                <DataTable title={`Sales Details Report (${salesDetailsRows.length} records)`} action="" tableClassName="report-details-table">
+                  <colgroup>
+                    <col style={{ width: "4%" }} /><col style={{ width: "6%" }} /><col style={{ width: "7%" }} /><col style={{ width: "6%" }} />
+                    <col style={{ width: "8%" }} /><col style={{ width: "5%" }} /><col style={{ width: "12%" }} /><col style={{ width: "6%" }} />
+                    <col style={{ width: "5%" }} /><col style={{ width: "6%" }} /><col style={{ width: "4%" }} /><col style={{ width: "7%" }} />
+                    <col style={{ width: "5%" }} /><col style={{ width: "5%" }} /><col style={{ width: "7%" }} /><col style={{ width: "7%" }} />
+                  </colgroup>
                   <thead><tr><Th>SR No</Th><Th>Date</Th><Th>Sale No</Th><Th>Reference</Th><Th>Customer</Th><Th>Sale Type</Th><Th>Items</Th><Th>Sale Status</Th><Th>Shipment</Th><Th>Amount (Excl. VAT)</Th><Th>VAT</Th><Th>Grand Total (Incl. VAT)</Th><Th>Paid</Th><Th>Balance</Th><Th>Payment Status</Th><Th>Creator</Th></tr></thead>
                   <tbody>
                     {salesDetailsLoading && salesDetailsRows.length === 0 ? (
@@ -1364,6 +1373,7 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
                     ) : null}
                   </tbody>
                 </DataTable>
+                </div>
               </div>
             ) : null}
           </div>
@@ -1474,8 +1484,14 @@ export function ReportsPage({ activeCompany, kind }: { activeCompany: Company; k
                     <FileSpreadsheet className="h-4 w-4" /> Excel
                   </button>
                 </div>
-                <div className="purchase-report-print-area">
-                <DataTable title={`Purchase Details Report (${purchaseDetailsRows.length} records)`} action="">
+                <div className="report-print-area report-details-print-area">
+                <DataTable title={`Purchase Details Report (${purchaseDetailsRows.length} records)`} action="" tableClassName="report-details-table">
+                  <colgroup>
+                    <col style={{ width: "4%" }} /><col style={{ width: "6%" }} /><col style={{ width: "7%" }} /><col style={{ width: "7%" }} />
+                    <col style={{ width: "9%" }} /><col style={{ width: "13%" }} /><col style={{ width: "8%" }} /><col style={{ width: "5%" }} />
+                    <col style={{ width: "6%" }} /><col style={{ width: "4%" }} /><col style={{ width: "7%" }} /><col style={{ width: "5%" }} />
+                    <col style={{ width: "5%" }} /><col style={{ width: "8%" }} /><col style={{ width: "6%" }} />
+                  </colgroup>
                   <thead><tr><Th>SR No.</Th><Th>Date</Th><Th>Purchase No</Th><Th>Reference</Th><Th>Supplier</Th><Th>Items</Th><Th>Purchase Status</Th><Th>Shipment</Th><Th>Amount (Excl. VAT)</Th><Th>VAT</Th><Th>Grand Total (Incl. VAT)</Th><Th>Paid</Th><Th>Balance</Th><Th>Payment Status</Th><Th>Creator</Th></tr></thead>
                   <tbody>
                     {purchaseDetailsLoading && purchaseDetailsRows.length === 0 ? (

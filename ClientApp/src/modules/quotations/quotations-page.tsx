@@ -127,8 +127,10 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
 
   // --- Quotation Builder State ---
   const [customer, setCustomer] = useState("");
+  const [contactName, setContactName] = useState("");
   const [email, setEmail] = useState("");
   const [telephone, setTelephone] = useState("");
+  const [address, setAddress] = useState("");
   const [salesman, setSalesman] = useState("");
   const [creditDays, setCreditDays] = useState("30");
   const [requestNo, setRequestNo] = useState("");
@@ -326,16 +328,22 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
     fetchReferenceData();
   }, [activeCompany.id]);
 
-  // Handle client selection change (pre-populate email/phone)
+  // Handle client selection change (pre-populate customer contact details)
   useEffect(() => {
     if (customer) {
       const match = clients.find(c => c.name === customer || c.id === customer);
       if (match) {
-        setEmail(match.email || "");
-        setTelephone(match.contactPersonNumber || "");
+        const isEditingCurrentCustomer = editingQuotation?.customer === customer;
+        const clientAddress = Array.isArray(match.locations)
+          ? match.locations.map((location: any) => typeof location === "string" ? location : location.locationName || location.name || "").filter(Boolean).join(", ")
+          : match.address || "";
+        setContactName((isEditingCurrentCustomer ? editingQuotation.contactName : "") || match.contactPersonName || "");
+        setEmail((isEditingCurrentCustomer ? editingQuotation.email : "") || match.email || "");
+        setTelephone((isEditingCurrentCustomer ? editingQuotation.telephone : "") || match.contactPersonNumber || "");
+        setAddress((isEditingCurrentCustomer ? editingQuotation.address : "") || clientAddress);
       }
     }
-  }, [customer, clients]);
+  }, [customer, clients, editingQuotation]);
 
   // Handle selected product change (pre-populate rate)
   const currentProduct = useMemo(() => {
@@ -499,7 +507,12 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
     setSubmitting(true);
     const payload = {
       companyId: activeCompany.id,
+      quoteDate,
       customer,
+      contactName,
+      email,
+      telephone,
+      address,
       title: quoteLines[0]?.description || "Services quotation",
       amount: calculatedTotals.subtotal,
       status: status,
@@ -532,8 +545,10 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
       fetchQuotations(1);
       // Clear fields
       setCustomer("");
+      setContactName("");
       setEmail("");
       setTelephone("");
+      setAddress("");
       setSalesman("");
       setRemarks("");
       setRequestNo("");
@@ -557,8 +572,10 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
   const handleEditQuotation = (quote: any) => {
     setEditingQuotation(quote);
     setCustomer(quote.customer || "");
+    setContactName(quote.contactName || "");
     setEmail(quote.email || "");
     setTelephone(quote.telephone || "");
+    setAddress(quote.address || "");
     setSalesman(quote.salesperson || "");
     setDiscountAmount(String(quote.discount || 0));
     setDiscountType(quote.discountType === "Amount" ? "Amount" : "Percentage");
@@ -585,8 +602,10 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
   const openNewQuotation = () => {
     setEditingQuotation(null);
     setCustomer("");
+    setContactName("");
     setEmail("");
     setTelephone("");
+    setAddress("");
     setSalesman("");
     setRemarks("");
     setRequestNo("");
@@ -763,12 +782,12 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
     setSendEmailError(null);
 
     // Auto-fill email by matching customer in clients list
-    let customerMail = "";
+    let customerMail = quotation.email || "";
     if (quotation.customer) {
       const match = clients.find(
         (c) => c.name?.toLowerCase() === quotation.customer?.toLowerCase() || c.id === quotation.customer
       );
-      if (match && match.email) {
+      if (!customerMail && match && match.email) {
         customerMail = match.email;
       }
     }
@@ -922,6 +941,7 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                     <tr className="bg-slate-200/80 border-b border-slate-300 text-[10px] font-extrabold uppercase text-slate-800 tracking-wider">
                       <th className="p-3.5 w-14 text-center">Sl No</th>
                       <th className="p-3.5 w-32 text-center">Quotation No</th>
+                      <th className="p-3.5 w-28">Created Date</th>
                       <th className="p-3.5">Customer</th>
                       <th className="p-3.5">Subject / Title</th>
                       <th className="p-3.5">Representative</th>
@@ -949,6 +969,9 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                           >
                             {quotation.id}
                           </button>
+                        </td>
+                        <td className="p-3.5 font-semibold text-slate-500 whitespace-nowrap">
+                          {quotation.quoteDate || (quotation.createdAt ? new Date(quotation.createdAt).toLocaleDateString() : "-")}
                         </td>
                         <td className="p-3.5 font-bold text-slate-800">{quotation.customer}</td>
                         <td className="p-3.5 font-semibold text-slate-700">{quotation.title}</td>
@@ -1129,6 +1152,17 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                 </div>
 
                 <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Contact Person</label>
+                  <input
+                    type="text"
+                    placeholder="Contact person name"
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    className="block w-full h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all"
+                  />
+                </div>
+
+                <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Email Address</label>
                   <input
                     type="email"
@@ -1147,6 +1181,17 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
                     value={telephone}
                     onChange={(e) => setTelephone(e.target.value)}
                     className="block w-full h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all font-mono"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Customer Address</label>
+                  <input
+                    type="text"
+                    placeholder="Customer address"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="block w-full h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all"
                   />
                 </div>
               </div>
@@ -2528,7 +2573,7 @@ export function QuotationsPage({ activeCompany, onConvertToInvoice, onCreatePurc
 
                 const customerNoVal = printQuote.customerNo || printQuote.customerId || clientMatch?.id || "CLT-1001";
                 const companyVal = printQuote.customerCompany || clientMatch?.name || printQuote.customer || "N/A";
-                const nameVal = printQuote.customerName || clientMatch?.contactPersonName || clientMatch?.name || printQuote.customer || "N/A";
+                const nameVal = printQuote.contactName || printQuote.customerName || clientMatch?.contactPersonName || clientMatch?.name || printQuote.customer || "N/A";
                 const emailVal = printQuote.email || clientMatch?.email || (Array.isArray(clientMatch?.contacts) && clientMatch.contacts.length > 0 ? (clientMatch.contacts[0].contactName || clientMatch.contacts[0]) : "") || "N/A";
                 const phoneVal = printQuote.telephone || clientMatch?.contactPersonNumber || clientMatch?.phone || "N/A";
 

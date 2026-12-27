@@ -1,4 +1,5 @@
 using GGMSNEWPROJECT.Models;
+using GGMSNEWPROJECT.Repositories;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -12,10 +13,12 @@ namespace GGMSNEWPROJECT.Controllers
     public class FinanceEntitiesController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly ILedgerReportRepository _ledgerReportRepository;
 
-        public FinanceEntitiesController(AppDbContext context)
+        public FinanceEntitiesController(AppDbContext context, ILedgerReportRepository ledgerReportRepository)
         {
             _context = context;
+            _ledgerReportRepository = ledgerReportRepository;
         }
 
         // ==========================================
@@ -290,6 +293,37 @@ namespace GGMSNEWPROJECT.Controllers
                 .OrderByDescending(e => e.Datetime)
                 .ToListAsync();
             return Ok(entries);
+        }
+
+        [HttpGet("ledger-report")]
+        public async Task<IActionResult> SearchLedgerReport(
+            [FromQuery] string? companyId,
+            [FromQuery] string? search,
+            [FromQuery] string? profitCentreCode,
+            [FromQuery] string? costCentreCode,
+            [FromQuery] string? ledgerCode,
+            [FromQuery] string? entryTypeCode,
+            [FromQuery] string? fiscalYear,
+            [FromQuery] DateTime? fromDate,
+            [FromQuery] DateTime? toDate,
+            [FromQuery] bool allDates = false,
+            CancellationToken cancellationToken = default)
+        {
+            var criteria = new LedgerReportCriteria
+            {
+                CompanyId = string.IsNullOrWhiteSpace(companyId) ? _context.CurrentCompanyId : companyId,
+                Search = search,
+                ProfitCentreCode = profitCentreCode,
+                CostCentreCode = costCentreCode,
+                LedgerCode = ledgerCode,
+                EntryTypeCode = entryTypeCode,
+                FiscalYear = fiscalYear,
+                FromDate = fromDate,
+                ToDate = toDate,
+                AllDates = allDates
+            };
+            var results = await _ledgerReportRepository.SearchAsync(criteria, cancellationToken);
+            return Ok(results);
         }
 
         [HttpPost("entries")]

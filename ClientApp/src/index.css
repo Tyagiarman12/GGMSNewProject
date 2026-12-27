@@ -145,12 +145,36 @@ textarea {
     visibility: hidden !important;
   }
 
+  body:has(.report-print-area) *:not(:has(.report-print-area)):not(.report-print-area):not(.report-print-area *) {
+    display: none !important;
+  }
+
+  html:has(.report-print-area),
+  body:has(.report-print-area),
+  #root:has(.report-print-area),
+  .premium-surface:has(.report-print-area) {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
   html:has(#purchase-order-print),
   body:has(#purchase-order-print),
   #root:has(#purchase-order-print),
   .premium-surface:has(#purchase-order-print) {
     height: auto !important;
     min-height: 0 !important;
+  }
+
+  html:has(#voucher-print-document),
+  body:has(#voucher-print-document),
+  #root:has(#voucher-print-document),
+  .premium-surface:has(#voucher-print-document) {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  body:has(#voucher-print-document) *:not(:has(#voucher-print-document)):not(#voucher-print-document):not(#voucher-print-document *) {
+    display: none !important;
   }
 
   body:has(#purchase-order-print) *:not(:has(#purchase-order-print)):not(#purchase-order-print):not(#purchase-order-print *) {
@@ -173,13 +197,13 @@ textarea {
   }
 
   #voucher-print-document {
-    position: fixed;
-    inset: 0;
-    display: flex;
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
     width: 100%;
-    min-height: 100%;
-    flex-direction: column;
-    padding: 8mm;
+    height: auto !important;
+    min-height: 0;
+    padding: 4mm;
     background: #fff;
     color: #111827;
     font-family: Arial, sans-serif;
@@ -530,8 +554,8 @@ textarea {
 
   .voucher-print-footer {
     position: relative;
-    margin-top: auto;
-    padding: 11mm 0 0;
+    margin-top: 4mm !important;
+    padding: 8mm 0 0 !important;
     color: #397c91;
     text-align: center;
     font-size: 8pt;
@@ -557,57 +581,86 @@ textarea {
     color: #397c91;
   }
 
-  .purchase-report-print-area,
-  .purchase-report-print-area * {
+  .report-print-area,
+  .report-print-area * {
     visibility: visible !important;
   }
 
-  .purchase-report-print-area {
-    position: fixed !important;
-    inset: 0 !important;
+  .report-print-area {
+    position: static !important;
+    inset: auto !important;
     display: block !important;
     width: 100% !important;
+    overflow: visible !important;
     padding: 8mm !important;
     background: #fff !important;
     color: #111 !important;
   }
 
-  .purchase-report-print-area > div {
+  .report-print-area > div {
     overflow: visible !important;
     border: 0 !important;
     box-shadow: none !important;
   }
 
-  .purchase-report-print-area [class*="overflow-x-auto"] {
+  .report-print-area [class*="overflow-x-auto"] {
     overflow: visible !important;
   }
 
-  .purchase-report-print-area table {
+  .report-print-area table {
     width: 100% !important;
+    min-width: 0 !important;
     table-layout: auto !important;
     font-size: 7pt !important;
   }
 
-  .purchase-report-print-area th,
-  .purchase-report-print-area td {
+  .report-details-print-area {
+    padding: 3mm !important;
+  }
+
+  .report-details-print-area .min-w-60 {
+    min-width: 0 !important;
+  }
+
+  .report-details-print-area .report-details-table {
+    table-layout: fixed !important;
+    font-size: 5.5pt !important;
+  }
+
+  .report-print-area th,
+  .report-print-area td {
     padding: 1.5mm 1mm !important;
     color: #111 !important;
     border: 1px solid #777 !important;
     overflow-wrap: anywhere !important;
   }
 
-  .purchase-report-print-area th {
+  .report-details-print-area th,
+  .report-details-print-area td {
+    padding: 0.8mm 0.6mm !important;
+    font-size: 5.5pt !important;
+    line-height: 1.15 !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    white-space: normal !important;
+  }
+
+  .report-print-area th {
     background: #e5e7eb !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
 
-  .purchase-report-print-area a {
-    color: #111 !important;
-    text-decoration: none !important;
+  .report-print-area thead {
+    display: table-header-group;
   }
 
-  .purchase-report-print-area tr {
+  .report-print-area a {
+    color: #1d4ed8 !important;
+    text-decoration: underline !important;
+  }
+
+  .report-print-area tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }
