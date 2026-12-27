@@ -92,6 +92,29 @@ namespace GGMSNEWPROJECT.Models
             }
 
             // Configure primary keys and relations if necessary
+            modelBuilder.Entity<Invoice>()
+                .Property(invoice => invoice.CompanyId)
+                .HasMaxLength(100);
+            modelBuilder.Entity<Invoice>()
+                .Property(invoice => invoice.InvoiceDate)
+                .HasMaxLength(10);
+            modelBuilder.Entity<Invoice>()
+                .Property(invoice => invoice.Customer)
+                .HasMaxLength(200);
+            modelBuilder.Entity<Invoice>()
+                .Property(invoice => invoice.ReferenceNo)
+                .HasMaxLength(100);
+            modelBuilder.Entity<Invoice>()
+                .HasIndex(invoice => new { invoice.CompanyId, invoice.InvoiceDate })
+                .IsDescending(false, true)
+                .HasDatabaseName("IX_Invoices_CompanyId_InvoiceDate");
+            modelBuilder.Entity<Invoice>()
+                .HasIndex(invoice => new { invoice.CompanyId, invoice.Customer })
+                .HasDatabaseName("IX_Invoices_CompanyId_Customer");
+            modelBuilder.Entity<Invoice>()
+                .HasIndex(invoice => new { invoice.CompanyId, invoice.ReferenceNo })
+                .HasDatabaseName("IX_Invoices_CompanyId_ReferenceNo");
+
             modelBuilder.Entity<Client>()
                 .HasMany(c => c.Contacts)
                 .WithOne()

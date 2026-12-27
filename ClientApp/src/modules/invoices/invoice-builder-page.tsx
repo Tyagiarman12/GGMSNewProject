@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -56,11 +56,63 @@ export function InvoiceBuilderPage({
   setInvoiceLines: (lines: InvoiceLine[] | ((lines: InvoiceLine[]) => InvoiceLine[])) => void;
   initialQuotationId?: string;
 }) {
+  const invoicePageSize = 20;
   // Master Data Lists
   const [clients, setClients] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [quotations, setQuotations] = useState<any[]>([]);
+  const [invoices, setInvoices] = useState<any[]>([]);
+  const [viewMode, setViewMode] = useState<"list" | "create">(initialQuotationId ? "create" : "list");
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [invoiceCursors, setInvoiceCursors] = useState<Array<{ invoiceDate: string; id: string } | null>>([null]);
+  const [invoiceHasMoreByPage, setInvoiceHasMoreByPage] = useState<Record<number, boolean>>({});
+  const [invoiceLoading, setInvoiceLoading] = useState(true);
+  const invoiceRequestId = useRef(0);
   const [loading, setLoading] = useState(true);
+
+  const loadInvoicePage = async (
+    cursor: { invoiceDate: string; id: string } | null,
+    direction: "next" | "previous",
+    targetPage: number
+  ) => {
+    const requestId = ++invoiceRequestId.current;
+    setInvoiceLoading(true);
+    try {
+      const params = new URLSearchParams({
+        companyId: activeCompany.id,
+        search: invoiceSearch,
+        direction,
+        pageSize: String(invoicePageSize),
+        paginate: "true"
+      });
+      if (cursor) {
+        params.set("cursorDate", cursor.invoiceDate);
+        params.set("cursorId", cursor.id);
+      }
+      const data = await apiFetch<{ items: any[]; hasMore: boolean }>(`api/Invoices?${params.toString()}`);
+      if (requestId !== invoiceRequestId.current) return;
+      setInvoices(data.items || []);
+      if (direction === "next") {
+        setInvoiceHasMoreByPage((current) => ({ ...current, [targetPage]: Boolean(data.hasMore) }));
+      }
+    } catch (err) {
+      console.error("Error loading invoice register:", err);
+      if (requestId === invoiceRequestId.current) setInvoices([]);
+    } finally {
+      if (requestId === invoiceRequestId.current) setInvoiceLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setInvoicePage(1);
+      setInvoiceCursors([null]);
+      setInvoiceHasMoreByPage({});
+      void loadInvoicePage(null, "next", 1);
+    }, invoiceSearch ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [activeCompany.id, invoiceSearch]);
 
   // Invoice Header Fields
   const [salesType, setSalesType] = useState("Credit");
@@ -214,12 +266,8 @@ export function InvoiceBuilderPage({
   // Post success / printing overlay state
   const [postedInvoice, setPostedInvoice] = useState<any | null>(null);
   const [isPosting, setIsPosting] = useState(false);
-
-  // Generate a random Sales Number on mount
-  useEffect(() => {
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    setSalesNo(`SI${rand}`);
-  }, []);
+  const [editingInvoice, setEditingInvoice] = useState<any | null>(null);
+  const [deletingInvoice, setDeletingInvoice] = useState<any | null>(null);
 
   // Fetch Master Data: Clients, Users (Salesmen), Quotations, Product Groups, UOMs
   useEffect(() => {
@@ -258,6 +306,7 @@ export function InvoiceBuilderPage({
 
   useEffect(() => {
     if (initialQuotationId && quotations.length > 0) {
+      setViewMode("create");
       handleQuotationChange(initialQuotationId);
     }
   }, [initialQuotationId, quotations]);
@@ -531,6 +580,22 @@ export function InvoiceBuilderPage({
   const amtReceivedVal = parseFloat(amountReceived) || 0;
   const balanceVal = netAmount - amtReceivedVal;
 
+  const handleDiscountTypeChange = (nextType: "Percentage" | "Amount") => {
+    if (nextType === discountType) return;
+
+    const currentInput = Math.max(0, parseFloat(discountAmount) || 0);
+    const appliedAmount = Math.min(
+      discountType === "Percentage" ? totalAmount * currentInput / 100 : currentInput,
+      Math.max(totalAmount, 0)
+    );
+    const convertedValue = nextType === "Amount"
+      ? appliedAmount
+      : totalAmount > 0 ? (appliedAmount / totalAmount) * 100 : 0;
+
+    setDiscountAmount(nextType === "Amount" ? convertedValue.toFixed(3) : convertedValue.toFixed(2));
+    setDiscountType(nextType);
+  };
+
   // Handle Quick Add Client Form
   const handleQuickAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -668,8 +733,8 @@ export function InvoiceBuilderPage({
         invoiceDate: salesDate,
         referenceNo: quotationNo,
         amount: netAmount,
-        due: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], // 30 days due
-        status: balanceVal <= 0 ? "Paid" : "Open",
+        due: editingInvoice?.due || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], // 30 days due
+        status: editingInvoice ? editingInvoice.status : balanceVal <= 0 ? "Paid" : "Open",
         salesperson: salesman || "Commercial",
         discount: discountVal,
         vat: taxAmount,
@@ -686,24 +751,34 @@ export function InvoiceBuilderPage({
           }))
         ),
         notes: remarks,
-        termsAndConditions: "Validity 30 Days. Bank transfer only."
+        termsAndConditions: editingInvoice?.termsAndConditions || "Validity 30 Days. Bank transfer only."
       };
 
-      const result = await apiFetch<any>("api/Invoices", {
-        method: "POST",
+      const result = await apiFetch<any>(editingInvoice ? `api/Invoices/${encodeURIComponent(editingInvoice.id)}` : "api/Invoices", {
+        method: editingInvoice ? "PUT" : "POST",
         body: JSON.stringify(payload)
       });
+      if (!editingInvoice) setSalesNo(result.id || result.Id || "");
+      setInvoicePage(1);
+      setInvoiceCursors([null]);
+      setInvoiceHasMoreByPage({});
+      await loadInvoicePage(null, "next", 1);
 
       // Update local product stocks in parent state
-      setProducts((current) =>
-        current.map((item) => {
-          const sold = builderLines.find((l) => l.productId === item.id);
-          if (sold && (item.type === "Product" || item.type === "License")) {
-            return { ...item, stock: Math.max(item.stock - sold.qty, 0) };
-          }
-          return item;
-        })
-      );
+      if (editingInvoice) {
+        const refreshedProducts = await apiFetch<any[]>(`api/Products?companyId=${encodeURIComponent(activeCompany.id)}`);
+        setProducts(refreshedProducts || []);
+      } else {
+        setProducts((current) =>
+          current.map((item) => {
+            const sold = builderLines.find((l) => l.productId === item.id);
+            if (sold && (item.type === "Product" || item.type === "License")) {
+              return { ...item, stock: Math.max(item.stock - sold.qty, 0) };
+            }
+            return item;
+          })
+        );
+      }
 
       // Open printable PDF overlay
       setPostedInvoice(result);
@@ -756,8 +831,8 @@ export function InvoiceBuilderPage({
     setEditingLineIdx(null);
     setPickerBarcode("");
     setSelectedProductId("");
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    setSalesNo(`SI${rand}`);
+    setEditingInvoice(null);
+    setSalesNo("");
   };
 
   // Reset Builder Draft (Cancel button)
@@ -770,13 +845,222 @@ export function InvoiceBuilderPage({
     setIsClearConfirmModalOpen(false);
   };
 
+  const handleNewInvoice = () => {
+    resetForm();
+    setSalesDate(new Date().toISOString().split("T")[0]);
+    setViewMode("create");
+  };
+
+  const handleNextInvoicePage = () => {
+    const lastInvoice = invoices[invoices.length - 1];
+    if (!lastInvoice || !invoiceHasMoreByPage[invoicePage]) return;
+    const targetPage = invoicePage + 1;
+    const cursor = { invoiceDate: lastInvoice.invoiceDate || "", id: lastInvoice.id };
+    setInvoiceCursors((current) => {
+      const next = current.slice(0, targetPage);
+      next[targetPage] = cursor;
+      return next;
+    });
+    setInvoicePage(targetPage);
+    void loadInvoicePage(cursor, "next", targetPage);
+  };
+
+  const handlePreviousInvoicePage = () => {
+    if (invoicePage <= 1) return;
+    const cursor = invoiceCursors[invoicePage];
+    if (!cursor) return;
+    const targetPage = invoicePage - 1;
+    setInvoicePage(targetPage);
+    void loadInvoicePage(cursor, "previous", targetPage);
+  };
+
+  const handleOpenSavedInvoice = async (invoiceId: string) => {
+    try {
+      const invoice = await apiFetch<any>(`api/Invoices/${encodeURIComponent(invoiceId)}`);
+      setSalesDate(invoice.invoiceDate || new Date().toISOString().split("T")[0]);
+      setSalesType(invoice.salesType || "Credit");
+      setQuotationNo(invoice.referenceNo || "");
+      setCustomer(invoice.customer || "");
+      setSalesman(invoice.salesperson || "");
+      setEmail("");
+      setTelephone("");
+      setRemarks(invoice.notes || "");
+      setDiscountType("Amount");
+      setDiscountAmount(Number(invoice.discount || 0).toFixed(3));
+      setPrintOption("SalesInvoice");
+      setEditingInvoice(null);
+      setViewMode("create");
+      setPostedInvoice(invoice);
+    } catch (error) {
+      console.error("Error opening saved invoice:", error);
+      alert("Could not load this invoice.");
+    }
+  };
+
+  const handleEditSavedInvoice = async (invoiceId: string) => {
+    try {
+      const invoice = await apiFetch<any>(`api/Invoices/${encodeURIComponent(invoiceId)}`);
+      const storedLines = typeof invoice.itemsJson === "string" ? JSON.parse(invoice.itemsJson || "[]") : (invoice.itemsJson || []);
+      const lines = Array.isArray(storedLines) ? storedLines.map((line: any, index: number) => {
+        const qty = Number(line.quantity ?? line.qty) || 0;
+        const rate = Number(line.unitPrice ?? line.rate) || 0;
+        const vatRate = Number(line.vatRate ?? ((Number(line.vatPercent) || 5) / 100));
+        const vatPercent = vatRate <= 1 ? vatRate * 100 : vatRate;
+        const amount = qty * rate;
+        const vatAmt = amount * vatPercent / 100;
+        return {
+          slNo: index + 1,
+          barcode: line.barcode || line.productId || "",
+          productId: line.productId || "",
+          description: line.description || line.itemName || line.productName || "",
+          qty,
+          uom: line.uom || "pcs",
+          rate,
+          amount,
+          vatPercent,
+          vatRate: rate * vatPercent / 100,
+          vatAmt,
+          grossRate: rate + rate * vatPercent / 100,
+          grossAmt: amount + vatAmt,
+          unitCost: Number(line.unitCost) || 0
+        };
+      }) : [];
+
+      setEditingInvoice(invoice);
+      setPostedInvoice(null);
+      setCustomer(invoice.customer || "");
+      setEmail("");
+      setTelephone("");
+      setSalesType(invoice.salesType || "Credit");
+      setSalesDate(invoice.invoiceDate || new Date().toISOString().split("T")[0]);
+      setQuotationNo(invoice.referenceNo || "");
+      setSalesman(invoice.salesperson || "");
+      setRemarks(invoice.notes || "");
+      setDiscountType("Amount");
+      setDiscountAmount(Number(invoice.discount || 0).toFixed(3));
+      setAmountReceived("0.000");
+      setBuilderLines(lines);
+      setViewMode("create");
+    } catch (error) {
+      console.error("Error loading invoice for edit:", error);
+      alert("Could not load this invoice for editing.");
+    }
+  };
+
+  const handleDeleteInvoice = async () => {
+    if (!deletingInvoice) return;
+    try {
+      await apiFetch(`api/Invoices/${encodeURIComponent(deletingInvoice.id)}`, { method: "DELETE" });
+      setDeletingInvoice(null);
+      setInvoicePage(1);
+      setInvoiceCursors([null]);
+      setInvoiceHasMoreByPage({});
+      await loadInvoicePage(null, "next", 1);
+      const refreshedProducts = await apiFetch<any[]>(`api/Products?companyId=${encodeURIComponent(activeCompany.id)}`);
+      setProducts(refreshedProducts || []);
+    } catch (error: any) {
+      console.error("Error deleting invoice:", error);
+      alert(error?.message || "Could not delete this invoice.");
+      setDeletingInvoice(null);
+    }
+  };
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-16">
       <SectionTitle
         title="Sales Invoice Builder"
-        subtitle="Manage billing transactions, load quotations, calculate VAT rates, verify margins and track stock outlays in real-time."
+        subtitle={viewMode === "list" ? "Review posted invoices or create a new sales invoice." : "Manage billing transactions, load quotations, calculate VAT rates, verify margins and track stock outlays in real-time."}
+        action={viewMode === "list" ? (
+          <Button type="button" onClick={handleNewInvoice} className="h-10 rounded-xl bg-blue-600 px-4 font-bold text-white hover:bg-blue-700">
+            <Plus className="mr-2 h-4 w-4" /> New Invoice
+          </Button>
+        ) : (
+          <Button type="button" variant="secondary" onClick={() => setViewMode("list")} className="h-10 rounded-xl font-bold">
+            Back to Invoices
+          </Button>
+        )}
       />
 
+      {viewMode === "list" ? (
+        <Card className="overflow-hidden border-slate-200/80 shadow-md shadow-slate-200/50">
+          <div className="h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500"></div>
+          <CardHeader className="border-b border-slate-100 bg-white py-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base font-bold text-slate-800">Invoice Register</CardTitle>
+                <p className="mt-0.5 text-xs text-slate-500">Sales invoices registered for the active company workspace</p>
+              </div>
+              <input
+                type="search"
+                value={invoiceSearch}
+                onChange={(event) => setInvoiceSearch(event.target.value)}
+                placeholder="Search invoice, customer, reference..."
+                aria-label="Search invoices"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-blue-500 sm:max-w-sm"
+              />
+            </div>
+          </CardHeader>
+          <CardContent className="overflow-x-auto p-0">
+            <table className="w-full min-w-[1020px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-300 bg-slate-200/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-800">
+                  <th className="w-14 p-3.5 text-center">SR No.</th>
+                  <th className="p-3.5">Invoice No</th>
+                  <th className="p-3.5">Created Date</th>
+                  <th className="p-3.5">Customer</th>
+                  <th className="p-3.5">Reference</th>
+                  <th className="p-3.5">Sales Type</th>
+                  <th className="p-3.5 text-right">Amount</th>
+                  <th className="p-3.5 text-right">VAT</th>
+                  <th className="p-3.5 text-center">Status</th>
+                  <th className="p-3.5">Due Date</th>
+                  <th className="p-3.5 w-24 text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {invoiceLoading ? (
+                  <tr><td colSpan={11} className="p-10 text-center font-medium text-slate-500">Loading invoices...</td></tr>
+                ) : invoices.length === 0 ? (
+                  <tr><td colSpan={11} className="p-10 text-center font-medium text-slate-500">No invoices found. Create a new invoice to get started.</td></tr>
+                ) : invoices.map((invoice, index) => (
+                  <tr key={invoice.id} className="transition hover:bg-slate-50">
+                    <td className="p-3.5 text-center font-mono font-bold text-slate-500">{(invoicePage - 1) * invoicePageSize + index + 1}</td>
+                    <td className="p-3.5 font-mono font-extrabold text-blue-700">
+                      <button type="button" onClick={() => void handleOpenSavedInvoice(invoice.id)} className="cursor-pointer hover:underline" title="Open invoice preview">
+                        {invoice.id}
+                      </button>
+                    </td>
+                    <td className="p-3.5 whitespace-nowrap font-semibold text-slate-500">{invoice.invoiceDate || "-"}</td>
+                    <td className="p-3.5 font-bold text-slate-800">{invoice.customer || "-"}</td>
+                    <td className="p-3.5 font-medium text-slate-500">{invoice.referenceNo || "-"}</td>
+                    <td className="p-3.5 text-slate-600">{invoice.salesType || "Credit"}</td>
+                    <td className="p-3.5 text-right font-mono font-bold text-slate-800">{Number(invoice.amount || 0).toFixed(3)} {activeCompany.currency || "OMR"}</td>
+                    <td className="p-3.5 text-right font-mono font-semibold text-slate-500">{Number(invoice.vat || 0).toFixed(3)} {activeCompany.currency || "OMR"}</td>
+                    <td className="p-3.5 text-center"><Badge variant={invoice.status === "Paid" ? "success" : invoice.status === "Overdue" ? "danger" : "info"} className="rounded px-2 py-0.5 text-[10px] font-bold">{invoice.status || "Open"}</Badge></td>
+                    <td className="p-3.5 whitespace-nowrap font-semibold text-slate-500">{invoice.due || "-"}</td>
+                    <td className="p-3.5 text-center whitespace-nowrap">
+                      <button type="button" onClick={() => void handleEditSavedInvoice(invoice.id)} className="mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-blue-600 transition hover:bg-blue-50" title="Edit invoice" aria-label={`Edit invoice ${invoice.id}`}>
+                        <Edit className="h-4 w-4" />
+                      </button>
+                      <button type="button" onClick={() => setDeletingInvoice(invoice)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-600 transition hover:bg-rose-50" title="Delete invoice" aria-label={`Delete invoice ${invoice.id}`}>
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+          <div className="flex items-center justify-between border-t border-slate-100 bg-white px-5 py-4 text-sm">
+            <span className="text-slate-500">Showing <strong className="text-slate-800">{invoices.length}</strong> invoices on this page</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="secondary" disabled={invoicePage <= 1 || invoiceLoading} onClick={handlePreviousInvoicePage} className="h-9 rounded-lg px-3">Previous</Button>
+              <span className="px-2 text-xs font-medium text-slate-500">Page <strong className="text-slate-800">{invoicePage}</strong></span>
+              <Button size="sm" variant="secondary" disabled={!invoiceHasMoreByPage[invoicePage] || invoiceLoading} onClick={handleNextInvoicePage} className="h-9 rounded-lg px-3">Next</Button>
+            </div>
+          </div>
+        </Card>
+      ) : <>
       {/* Loading state indicator */}
       {loading && (
         <div className="flex items-center justify-center p-6 bg-blue-50/50 border border-blue-100 rounded-2xl animate-pulse">
@@ -826,7 +1110,7 @@ export function InvoiceBuilderPage({
                 <input
                   type="text"
                   disabled
-                  value={salesNo}
+                  value={editingInvoice?.id || editingInvoice?.Id || salesNo || "Assigned on save"}
                   className="block w-full h-10 rounded-xl border border-slate-200 bg-slate-100/80 px-3 py-2 text-sm text-slate-500 font-mono font-bold outline-none cursor-not-allowed"
                 />
               </div>
@@ -1500,7 +1784,7 @@ export function InvoiceBuilderPage({
                       <select
                         aria-label="Discount type"
                         value={discountType}
-                        onChange={(e) => setDiscountType(e.target.value as "Percentage" | "Amount")}
+                        onChange={(e) => handleDiscountTypeChange(e.target.value as "Percentage" | "Amount")}
                         className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
                       >
                         <option value="Amount">Amount</option>
@@ -1574,7 +1858,7 @@ export function InvoiceBuilderPage({
                   ) : (
                     <>
                       <Check className="h-4 w-4" />
-                      Post Invoice
+                      {editingInvoice ? "Save Invoice Changes" : "Post Invoice"}
                     </>
                   )}
                 </Button>
@@ -1797,6 +2081,7 @@ export function InvoiceBuilderPage({
               setPostedInvoice(null);
               if (!isDraft) {
                 resetForm();
+                setViewMode("list");
               }
             }
           }}
@@ -1833,6 +2118,7 @@ export function InvoiceBuilderPage({
                     setPostedInvoice(null);
                     if (!isDraft) {
                       resetForm();
+                      setViewMode("list");
                     }
                   }}
                   className="font-bold text-xs h-10 px-4 rounded-xl flex items-center gap-1.5"
@@ -2171,6 +2457,7 @@ export function InvoiceBuilderPage({
                   setPostedInvoice(null);
                   if (!isDraft) {
                     resetForm();
+                    setViewMode("list");
                   }
                 }}
                 className="font-bold text-xs h-10 px-4 rounded-xl flex items-center gap-1.5"
@@ -2521,6 +2808,16 @@ export function InvoiceBuilderPage({
         cancelText="Keep Editing"
         onConfirm={confirmClearDraft}
         onClose={() => setIsClearConfirmModalOpen(false)}
+      />
+      </>}
+      <ConfirmDeleteModal
+        isOpen={!!deletingInvoice}
+        title="Delete Invoice"
+        description="Are you sure you want to delete this invoice? Its inventory quantities will be reversed. Invoices with payment records cannot be deleted."
+        itemName={deletingInvoice?.id ? `${deletingInvoice.id} (${deletingInvoice.customer || "Invoice"})` : undefined}
+        confirmText="Delete Invoice"
+        onConfirm={handleDeleteInvoice}
+        onClose={() => setDeletingInvoice(null)}
       />
     </div>
   );

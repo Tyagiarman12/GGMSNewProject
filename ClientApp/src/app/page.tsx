@@ -64,6 +64,7 @@ import { ClientsPage } from "../modules/clients/clients-page";
 import { FinanceEntitiesPage } from "../modules/finance/finance-entities-page";
 import { ExpensesPage } from "../modules/finance/expenses-page";
 import { FinanceFlowPage } from "../modules/finance/finance-flow-page";
+import { GeneralLedgerReportPage } from "../modules/finance/general-ledger-report-page";
 import { VatBillScannerPage } from "../modules/finance/vat-bill-scanner-page";
 import { HrPage } from "../modules/hr/hr-page";
 import { EmployeePerformancePage } from "../modules/hr/employee-performance-page";
@@ -348,6 +349,7 @@ function AppView({
   if (activePage === "invoice-builder") return <InvoiceBuilderPage activeCompany={activeCompany} products={productItems} setProducts={setProductItems} invoiceLines={invoiceLines} setInvoiceLines={setInvoiceLines} initialQuotationId={selectedQuotationId} />;
   if (activePage === "sales-flow") return <SalesWorkflow activeCompany={activeCompany} />;
   if (activePage === "finance-flow") return <FinanceFlowPage activeCompany={activeCompany} />;
+  if (activePage === "finance-ledger-report") return <GeneralLedgerReportPage activeCompany={activeCompany} />;
   if (activePage === "finance-entities") return <FinanceEntitiesPage activeCompany={activeCompany} initialTab="ledgers" />;
   if (activePage === "finance-ledgers") return <FinanceEntitiesPage activeCompany={activeCompany} initialTab="ledgers" />;
   if (activePage === "finance-entry-types") return <FinanceEntitiesPage activeCompany={activeCompany} initialTab="entry-types" />;

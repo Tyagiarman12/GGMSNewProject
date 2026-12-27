@@ -18,6 +18,65 @@ namespace GGMSNEWPROJECT.Controllers
             _context = context;
         }
 
+        private async Task EnsureClientFromLeadAsync(Lead lead)
+        {
+            var client = await _context.Clients
+                .Include(c => c.Locations)
+                .FirstOrDefaultAsync(c =>
+                    c.CompanyId == lead.CompanyId &&
+                    c.Name.ToLower() == lead.ClientName.ToLower());
+
+            if (client == null)
+            {
+                var clientIds = await _context.Clients
+                    .Where(c => c.Id.StartsWith("CL-OM-"))
+                    .Select(c => c.Id)
+                    .ToListAsync();
+                var maxClientIdNum = 1000;
+                foreach (var clientId in clientIds)
+                {
+                    if (int.TryParse(clientId.Substring(6), out var number))
+                    {
+                        maxClientIdNum = Math.Max(maxClientIdNum, number);
+                    }
+                }
+
+                client = new Client
+                {
+                    Id = $"CL-OM-{maxClientIdNum + 1}",
+                    CompanyId = lead.CompanyId,
+                    Name = lead.ClientName,
+                    Industry = "General",
+                    Notes = lead.Remarks,
+                    Email = lead.Email,
+                    ContactPersonName = lead.Contact,
+                    ContactPersonNumber = string.IsNullOrWhiteSpace(lead.MobileNumber)
+                        ? lead.LandlineNumber
+                        : lead.MobileNumber
+                };
+                if (!string.IsNullOrWhiteSpace(lead.Address))
+                {
+                    client.Locations.Add(new ClientLocation { LocationName = lead.Address });
+                }
+
+                _context.Clients.Add(client);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(client.Email)) client.Email = lead.Email;
+            if (string.IsNullOrWhiteSpace(client.ContactPersonName)) client.ContactPersonName = lead.Contact;
+            if (string.IsNullOrWhiteSpace(client.ContactPersonNumber))
+            {
+                client.ContactPersonNumber = string.IsNullOrWhiteSpace(lead.MobileNumber)
+                    ? lead.LandlineNumber
+                    : lead.MobileNumber;
+            }
+            if (client.Locations.Count == 0 && !string.IsNullOrWhiteSpace(lead.Address))
+            {
+                client.Locations.Add(new ClientLocation { LocationName = lead.Address });
+            }
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetLeads(
             [FromQuery] string companyId = "ggms-oman",
@@ -30,9 +89,9 @@ namespace GGMSNEWPROJECT.Controllers
             {
                 var allList = await _context.Leads
                     .Where(l => l.CompanyId == companyId)
+                    .OrderByDescending(l => l.CreatedAt)
+                    .ThenByDescending(l => l.Id)
                     .ToListAsync();
-
-                allList.Reverse();
 
                 if (!string.IsNullOrWhiteSpace(search))
                 {
@@ -118,7 +177,8 @@ namespace GGMSNEWPROJECT.Controllers
                 Value = dto.Value,
                 Status = dto.Status,
                 Owner = dto.Owner,
-                NextFollowUp = dto.NextFollowUp
+                NextFollowUp = dto.NextFollowUp,
+                CreatedAt = DateTime.UtcNow
             };
 
             _context.Leads.Add(lead);
@@ -214,11 +274,23 @@ namespace GGMSNEWPROJECT.Controllers
                 return NotFound(new { message = $"Lead {id} not found" });
             }
 
+            await EnsureClientFromLeadAsync(lead);
+
             if (!string.IsNullOrWhiteSpace(lead.ConvertedQuotationId))
             {
                 var existingQuotation = await _context.Quotations.FindAsync(lead.ConvertedQuotationId);
                 if (existingQuotation != null)
                 {
+                    if (string.IsNullOrWhiteSpace(existingQuotation.ContactName)) existingQuotation.ContactName = lead.Contact;
+                    if (string.IsNullOrWhiteSpace(existingQuotation.Email)) existingQuotation.Email = lead.Email;
+                    if (string.IsNullOrWhiteSpace(existingQuotation.Telephone))
+                    {
+                        existingQuotation.Telephone = string.IsNullOrWhiteSpace(lead.MobileNumber)
+                            ? lead.LandlineNumber
+                            : lead.MobileNumber;
+                    }
+                    if (string.IsNullOrWhiteSpace(existingQuotation.Address)) existingQuotation.Address = lead.Address;
+                    await _context.SaveChangesAsync();
                     return Ok(existingQuotation);
                 }
             }
@@ -243,6 +315,10 @@ namespace GGMSNEWPROJECT.Controllers
                 Id = quoteId,
                 CompanyId = lead.CompanyId,
                 Customer = lead.ClientName,
+                ContactName = lead.Contact,
+                Email = lead.Email,
+                Telephone = string.IsNullOrWhiteSpace(lead.MobileNumber) ? lead.LandlineNumber : lead.MobileNumber,
+                Address = lead.Address,
                 Title = title,
                 Amount = lead.Value,
                 Vat = vat,

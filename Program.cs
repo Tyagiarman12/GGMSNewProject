@@ -33,6 +33,8 @@ builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<IBlobService, BlobService>();
 builder.Services.AddScoped<IVatScannerService, VatScannerService>();
 builder.Services.AddScoped<ISalesReportRepository, SalesReportRepository>();
+builder.Services.AddScoped<ILedgerReportRepository, LedgerReportRepository>();
+builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 builder.Services.AddScoped<ISalesReportService, SalesReportService>();
 builder.Services.AddScoped<IPurchaseReportRepository, PurchaseReportRepository>();
 builder.Services.AddScoped<IPurchaseReportService, PurchaseReportService>();
@@ -164,6 +166,19 @@ using (var scope = app.Services.CreateScope())
         var context = services.GetRequiredService<AppDbContext>();
         context.Database.EnsureCreated();
 
+        if (context.Database.IsSqlServer())
+        {
+            var ledgerReportProcedurePath = Path.Combine(
+                app.Environment.ContentRootPath,
+                "Database",
+                "StoredProcedures",
+                "usp_FinanceEntities_LedgerReport.sql");
+            if (File.Exists(ledgerReportProcedurePath))
+            {
+                context.Database.ExecuteSqlRaw(File.ReadAllText(ledgerReportProcedurePath));
+            }
+        }
+
         void AddColumnIfNotExists(string tableName, string columnName, string columnDef)
         {
             var conn = context.Database.GetDbConnection();
@@ -233,6 +248,13 @@ using (var scope = app.Services.CreateScope())
         AddColumnIfNotExists("CostCentres", "ProfitCentreCode", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfNotExists("ProfitCentres", "Creator", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfNotExists("Quotations", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
+        AddColumnIfNotExists("Quotations", "QuoteDate", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists(
+            "Quotations",
+            "CreatedAt",
+            context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
+                ? "DATETIME2 NULL"
+                : "TEXT NULL");
         AddColumnIfNotExists(
             "PurchaseEnquiries",
             "Discount",
@@ -257,6 +279,32 @@ using (var scope = app.Services.CreateScope())
             context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
                 ? "DECIMAL(18,3) NOT NULL DEFAULT 0"
                 : "TEXT NOT NULL DEFAULT '0'");
+        if (context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true)
+        {
+            context.Database.ExecuteSqlRaw(@"
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Invoices') AND name = 'IX_Invoices_CompanyId_InvoiceDate')
+                   OR NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Invoices') AND name = 'IX_Invoices_CompanyId_Customer')
+                   OR NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Invoices') AND name = 'IX_Invoices_CompanyId_ReferenceNo')
+                BEGIN
+                    ALTER TABLE dbo.Invoices ALTER COLUMN CompanyId NVARCHAR(100) NULL;
+                    ALTER TABLE dbo.Invoices ALTER COLUMN InvoiceDate NVARCHAR(10) NOT NULL;
+                    ALTER TABLE dbo.Invoices ALTER COLUMN Customer NVARCHAR(200) NOT NULL;
+                    ALTER TABLE dbo.Invoices ALTER COLUMN ReferenceNo NVARCHAR(100) NOT NULL;
+                END;
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Invoices_CompanyId_InvoiceDate' AND object_id = OBJECT_ID('dbo.Invoices'))
+                    CREATE INDEX IX_Invoices_CompanyId_InvoiceDate ON dbo.Invoices (CompanyId ASC, InvoiceDate DESC);
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Invoices_CompanyId_Customer' AND object_id = OBJECT_ID('dbo.Invoices'))
+                    CREATE INDEX IX_Invoices_CompanyId_Customer ON dbo.Invoices (CompanyId, Customer);
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Invoices_CompanyId_ReferenceNo' AND object_id = OBJECT_ID('dbo.Invoices'))
+                    CREATE INDEX IX_Invoices_CompanyId_ReferenceNo ON dbo.Invoices (CompanyId, ReferenceNo);
+            ");
+        }
+        else
+        {
+            context.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Invoices_CompanyId_InvoiceDate ON Invoices (CompanyId, InvoiceDate DESC);");
+            context.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Invoices_CompanyId_Customer ON Invoices (CompanyId, Customer);");
+            context.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Invoices_CompanyId_ReferenceNo ON Invoices (CompanyId, ReferenceNo);");
+        }
         AddColumnIfNotExists("Bills", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
         AddColumnIfNotExists(
             "Bills",
@@ -274,6 +322,10 @@ using (var scope = app.Services.CreateScope())
         AddColumnIfNotExists("Credentials", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
         AddColumnIfNotExists("TimelineEvents", "CompanyId", "TEXT DEFAULT 'ggms-oman'");
         AddColumnIfNotExists("Quotations", "DiscountType", "TEXT NOT NULL DEFAULT 'Percentage'");
+        AddColumnIfNotExists("Quotations", "ContactName", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Quotations", "Email", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Quotations", "Telephone", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists("Quotations", "Address", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfNotExists(
             "Quotations",
             "ShippingCost",
@@ -292,6 +344,17 @@ using (var scope = app.Services.CreateScope())
         AddColumnIfNotExists("Leads", "Address", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfNotExists("Leads", "Remarks", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfNotExists("Leads", "ConvertedQuotationId", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfNotExists(
+            "Leads",
+            "CreatedAt",
+            context.Database.ProviderName?.Contains("SqlServer", System.StringComparison.OrdinalIgnoreCase) == true
+                ? "DATETIME2 NOT NULL DEFAULT GETUTCDATE()"
+                : "TEXT NOT NULL DEFAULT ''");
+        if (context.Database.ProviderName?.Contains("Sqlite", System.StringComparison.OrdinalIgnoreCase) == true)
+        {
+            context.Database.ExecuteSqlRaw(
+                "UPDATE Leads SET CreatedAt = CURRENT_TIMESTAMP WHERE CreatedAt IS NULL OR CreatedAt = '';");
+        }
 
         try
         {

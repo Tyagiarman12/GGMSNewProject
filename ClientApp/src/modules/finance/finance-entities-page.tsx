@@ -125,11 +125,11 @@ export function FinanceEntitiesPage({
     setLoading(true);
     try {
       const [ledgersRes, entryTypesRes, costCentresRes, profitCentresRes, entriesRes] = await Promise.all([
-        apiFetch<LedgerItem[]>(`api/FinanceEntities/ledgers?companyId=${activeCompany.id}`),
-        apiFetch<EntryTypeItem[]>(`api/FinanceEntities/entry-types?companyId=${activeCompany.id}`),
-        apiFetch<CostCentreItem[]>(`api/FinanceEntities/cost-centres?companyId=${activeCompany.id}`),
-        apiFetch<ProfitCentreItem[]>(`api/FinanceEntities/profit-centres?companyId=${activeCompany.id}`),
-        apiFetch<JournalEntryRecord[]>(`api/FinanceEntities/entries?companyId=${activeCompany.id}`)
+        apiFetch<LedgerItem[]>(`api/FinanceEntities/ledgers?companyId=${activeCompany.id}`, { headers: { "X-Company-ID": activeCompany.id } }),
+        apiFetch<EntryTypeItem[]>(`api/FinanceEntities/entry-types?companyId=${activeCompany.id}`, { headers: { "X-Company-ID": activeCompany.id } }),
+        apiFetch<CostCentreItem[]>(`api/FinanceEntities/cost-centres?companyId=${activeCompany.id}`, { headers: { "X-Company-ID": activeCompany.id } }),
+        apiFetch<ProfitCentreItem[]>(`api/FinanceEntities/profit-centres?companyId=${activeCompany.id}`, { headers: { "X-Company-ID": activeCompany.id } }),
+        apiFetch<JournalEntryRecord[]>(`api/FinanceEntities/entries?companyId=${activeCompany.id}`, { headers: { "X-Company-ID": activeCompany.id } })
       ]);
 
       setLedgers(ledgersRes || []);
@@ -1934,7 +1934,7 @@ function ProfitCentreFormModal({
   );
 }
 
-function VoucherDetailsModal({
+export function VoucherDetailsModal({
   entry,
   ledgers,
   profitCentres,
@@ -1951,14 +1951,65 @@ function VoucherDetailsModal({
   currency: string;
   onClose: () => void;
 }) {
+  const printVoucher = () => {
+    const voucherDocument = document.getElementById("voucher-print-document");
+    const printWindow = window.open("", "_blank", "width=1100,height=800");
+    if (!voucherDocument || !printWindow) return;
+
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <base href="${window.location.origin}/" />
+          <title>Journal Voucher</title>
+          <style>
+            @page { size: A4 landscape; margin: 6mm; }
+            * { box-sizing: border-box; }
+            html, body { margin: 0; padding: 0; width: 100%; color: #111827; font-family: Arial, sans-serif; }
+            #voucher-print-document { display: block !important; width: 100%; padding: 2mm; font-size: 8pt; }
+            .voucher-print-header { position: relative; display: flex; min-height: 23mm; align-items: flex-start; justify-content: center; margin-bottom: 2mm; }
+            .voucher-print-header img { position: absolute; top: 0; left: 0; width: auto; height: 21mm; max-width: 70mm; object-fit: contain; }
+            .voucher-print-header-company { padding: 2mm 0 0 75mm; text-align: center; }
+            .voucher-print-header h1 { margin: 0; font-size: 14pt; }
+            .voucher-print-header p { margin: 1mm 0 0; color: #374151; font-size: 8pt; }
+            .voucher-print-title { margin: 0 0 2mm; color: #15803d; text-align: center; font-size: 11pt; }
+            .voucher-print-metadata, .voucher-print-lines { width: 100%; border-collapse: collapse; table-layout: auto; }
+            .voucher-print-metadata { margin-bottom: 2mm; }
+            .voucher-print-metadata th, .voucher-print-metadata td, .voucher-print-lines th, .voucher-print-lines td { border: 1px solid #9ca3af; padding: 1.2mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+            .voucher-print-metadata th { width: 13%; background: #f3f4f6; }
+            .voucher-print-lines thead { display: table-header-group; background: #374151; color: white; }
+            .voucher-print-lines th { font-weight: bold; }
+            .voucher-print-lines td:nth-child(1), .voucher-print-lines td:nth-child(2) { text-align: center; }
+            .voucher-print-lines td:nth-child(6), .voucher-print-lines td:nth-child(7) { text-align: right; white-space: nowrap; }
+            .voucher-print-total { font-weight: bold; }
+            .voucher-print-total td:first-child { text-align: right; }
+            .voucher-print-notes { min-height: 8mm; margin-top: 2mm; padding: 1.5mm; border: 1px solid #9ca3af; }
+            .voucher-print-notes p { margin: 1mm 0 0; white-space: pre-wrap; }
+            .voucher-print-signatures { display: flex; justify-content: space-around; margin-top: 3mm; padding: 2mm 0; border: 1px solid #9ca3af; text-align: center; }
+            .voucher-print-signatures div { display: flex; min-width: 35%; flex-direction: column; gap: 4mm; }
+            .voucher-print-footer { position: relative; margin-top: 3mm; padding: 6mm 0 0; color: #397c91; text-align: center; font-size: 8pt; font-weight: bold; }
+            .voucher-print-footer::before { position: absolute; top: 2mm; right: 0; left: 0; height: 0.7mm; background: linear-gradient(90deg, #18a6a4 0 38%, #f6a22d 38% 63%, #2ca76d 63% 70%, #18a6a4 70% 82%, #f6a22d 82%); content: ""; }
+            .voucher-print-footer span { display: block; margin-bottom: 1mm; }
+            @media print { .voucher-print-lines tr, .voucher-print-signatures, .voucher-print-footer { break-inside: avoid; page-break-inside: avoid; } }
+          </style>
+        </head>
+        <body>${voucherDocument.outerHTML}</body>
+      </html>`);
+    printWindow.document.close();
+    printWindow.onafterprint = () => printWindow.close();
+    printWindow.focus();
+    window.setTimeout(() => printWindow.print(), 250);
+  };
+
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+      className="voucher-details-overlay fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm print:static print:z-auto print:block print:overflow-visible print:bg-white print:p-0 print:backdrop-blur-none"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-2xl sm:p-5">
+      <div className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-2xl sm:p-5 print:hidden">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-800">Entry Details</h2>
           <button type="button" onClick={onClose} aria-label="Close voucher details" className="rounded p-1 text-slate-500 hover:bg-slate-100">
@@ -1969,7 +2020,7 @@ function VoucherDetailsModal({
         <div className="rounded-lg border border-slate-200 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-lg bg-slate-700 px-3 py-2 text-white">
             <h3 className="text-sm font-bold">Entry #{entry.id}</h3>
-            <Button size="sm" variant="primary" onClick={() => window.print()} className="h-8 text-xs print:hidden">
+            <Button size="sm" variant="primary" onClick={printVoucher} className="h-8 text-xs print:hidden">
               Print Entry
             </Button>
           </div>

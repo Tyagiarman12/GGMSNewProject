@@ -31,8 +31,9 @@ namespace GGMSNEWPROJECT.Controllers
                 var targetCompany = string.IsNullOrWhiteSpace(companyId) ? "ggms-oman" : companyId;
                 var allList = await _context.Quotations
                     .Where(q => targetCompany == "all" || q.CompanyId == targetCompany)
+                    .OrderByDescending(q => q.CreatedAt)
+                    .ThenByDescending(q => q.Id)
                     .ToListAsync();
-                allList.Reverse();
 
                 if (!string.IsNullOrWhiteSpace(search))
                 {
@@ -95,7 +96,12 @@ namespace GGMSNEWPROJECT.Controllers
         public class CreateQuotationDto
         {
             public string CompanyId { get; set; } = "ggms-oman";
+            public string QuoteDate { get; set; } = string.Empty;
             public string Customer { get; set; } = string.Empty;
+            public string ContactName { get; set; } = string.Empty;
+            public string Email { get; set; } = string.Empty;
+            public string Telephone { get; set; } = string.Empty;
+            public string Address { get; set; } = string.Empty;
             public string Title { get; set; } = string.Empty;
             public decimal Amount { get; set; }
             public string Status { get; set; } = "Draft"; // e.g. Sent, Approved, Expired, Draft
@@ -138,7 +144,13 @@ namespace GGMSNEWPROJECT.Controllers
             {
                 Id = quoteId,
                 CompanyId = string.IsNullOrWhiteSpace(dto.CompanyId) ? "ggms-oman" : dto.CompanyId,
+                CreatedAt = DateTime.UtcNow,
+                QuoteDate = string.IsNullOrWhiteSpace(dto.QuoteDate) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : dto.QuoteDate,
                 Customer = dto.Customer,
+                ContactName = dto.ContactName,
+                Email = dto.Email,
+                Telephone = dto.Telephone,
+                Address = dto.Address,
                 Title = dto.Title,
                 Amount = dto.Amount,
                 Vat = Math.Round(dto.Amount * 0.05m, 2, MidpointRounding.AwayFromZero), // 5% VAT rate
@@ -182,6 +194,11 @@ namespace GGMSNEWPROJECT.Controllers
             }
 
             quotation.Customer = dto.Customer;
+            quotation.QuoteDate = string.IsNullOrWhiteSpace(dto.QuoteDate) ? quotation.QuoteDate : dto.QuoteDate;
+            quotation.ContactName = dto.ContactName;
+            quotation.Email = dto.Email;
+            quotation.Telephone = dto.Telephone;
+            quotation.Address = dto.Address;
             quotation.Title = dto.Title;
             quotation.Amount = dto.Amount;
             quotation.Vat = Math.Round(dto.Amount * 0.05m, 2, MidpointRounding.AwayFromZero);

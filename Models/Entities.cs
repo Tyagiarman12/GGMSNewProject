@@ -96,6 +96,7 @@ namespace GGMSNEWPROJECT.Models
         public string Owner { get; set; } = string.Empty;
         public string NextFollowUp { get; set; } = string.Empty;
         public string ConvertedQuotationId { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 
     public class Quotation : ITenantScoped
@@ -103,7 +104,13 @@ namespace GGMSNEWPROJECT.Models
         [Key]
         public string Id { get; set; } = string.Empty;
         public string CompanyId { get; set; } = "ggms-oman";
+        public DateTime? CreatedAt { get; set; }
+        public string QuoteDate { get; set; } = string.Empty;
         public string Customer { get; set; } = string.Empty;
+        public string ContactName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Telephone { get; set; } = string.Empty;
+        public string Address { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
         public decimal Amount { get; set; }
         public decimal Vat { get; set; }

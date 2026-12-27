@@ -246,8 +246,8 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
   const handleExportExcel = () => {
     apiFetch<any[]>(`api/Leads?companyId=${activeCompany.id}&paginate=false&search=${search}`)
       .then((data) => {
-        const headers = ["ID", "Client", "Contact", "Mobile Number", "Landline Number", "Email", "Address", "Remarks", "Requirement", "Value", "Status", "Owner", "Next Follow-up"];
-        const keys = ["id", "clientName", "contact", "mobileNumber", "landlineNumber", "email", "address", "remarks", "requirement", "value", "status", "owner", "nextFollowUp"];
+        const headers = ["ID", "Client", "Contact", "Mobile Number", "Landline Number", "Email", "Address", "Remarks", "Requirement", "Value", "Status", "Owner", "Created Date", "Next Follow-up"];
+        const keys = ["id", "clientName", "contact", "mobileNumber", "landlineNumber", "email", "address", "remarks", "requirement", "value", "status", "owner", "createdAt", "nextFollowUp"];
         exportToCSV(data, headers, keys, "Leads_List");
       })
       .catch((err) => console.error("Export failed:", err));
@@ -256,8 +256,8 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
   const handleExportPDF = () => {
     apiFetch<any[]>(`api/Leads?companyId=${activeCompany.id}&paginate=false&search=${search}`)
       .then((data) => {
-        const headers = ["ID", "Client", "Contact", "Mobile Number", "Landline Number", "Email", "Address", "Remarks", "Requirement", "Value", "Status", "Owner", "Next Follow-up"];
-        const keys = ["id", "clientName", "contact", "mobileNumber", "landlineNumber", "email", "address", "remarks", "requirement", "value", "status", "owner", "nextFollowUp"];
+        const headers = ["ID", "Client", "Contact", "Mobile Number", "Landline Number", "Email", "Address", "Remarks", "Requirement", "Value", "Status", "Owner", "Created Date", "Next Follow-up"];
+        const keys = ["id", "clientName", "contact", "mobileNumber", "landlineNumber", "email", "address", "remarks", "requirement", "value", "status", "owner", "createdAt", "nextFollowUp"];
         exportToPDF("GGMS Leads Pipeline", data, headers, keys);
       })
       .catch((err) => console.error("Export failed:", err));
@@ -389,6 +389,7 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                   <th className="p-3.5 w-36 text-right">Pipeline Value</th>
                   <th className="p-3.5 w-28 text-center">Status</th>
                   <th className="p-3.5 w-32">Representative</th>
+                  <th className="p-3.5 w-32 text-center">Created Date</th>
                   <th className="p-3.5 w-36 text-center">Next Action</th>
                   <th className="p-3.5 w-28 text-right">Actions</th>
                 </tr>
@@ -396,7 +397,7 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
               <tbody className="text-xs divide-y divide-slate-100 font-semibold">
                 {conversionError && (
                   <tr>
-                    <td colSpan={8} className="p-3 text-center text-red-700 bg-red-50">{conversionError}</td>
+                    <td colSpan={9} className="p-3 text-center text-red-700 bg-red-50">{conversionError}</td>
                   </tr>
                 )}
                 {leads.map((lead) => (
@@ -420,6 +421,9 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                       </Badge>
                     </td>
                     <td className="p-3.5 text-slate-700 font-bold">{lead.owner}</td>
+                    <td className="p-3.5 text-center text-slate-600 whitespace-nowrap">
+                      {lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : "-"}
+                    </td>
                     <td className="p-3.5 text-center">
                       <Badge
                         variant={lead.nextFollowUp === "Overdue" ? "danger" : "default"}
@@ -489,7 +493,7 @@ export function LeadsPage({ activeCompany }: { activeCompany: Company }) {
                 ))}
                 {leads.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="p-12 text-center text-slate-400 font-medium">
+                    <td colSpan={9} className="p-12 text-center text-slate-400 font-medium">
                       No leads found in sales pipeline. Click "New Lead" to register one.
                     </td>
                   </tr>
